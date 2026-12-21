@@ -4,6 +4,10 @@ import { makeRng } from '../src/core/rng.ts';
 import {
   FeedbackGenerator, TemplateFeedbackGenerator, pickFragment, generateWithTimeout,
 } from '../src/core/feedback.ts';
+import { PROGRAM } from '../src/core/program.ts';
+import { generateDayPlan } from '../src/core/roster.ts';
+import { feedbackTime } from '../src/core/timeline.ts';
+import { createEngine, lineDuration } from '../src/core/engine.ts';
 
 const item = (kind, language, placements) => ({
   ordinal: 1,
@@ -65,6 +69,33 @@ test('generateWithTimeout passes through a fast generator', async () => {
   }
   const lines = await generateWithTimeout(new Fast(), {}, 1000, 'fallback');
   assert.deepEqual(lines, ['una línea']);
+});
+
+test('every entrant gets advice of their own, in the order they performed', async () => {
+  for (const placements of [[{ entrantKey: 'b', placement: '1' }], 'desierto']) {
+    const it = item('solo', 'es', placements);
+    const lines = await new TemplateFeedbackGenerator().generate({ item: it, rng: makeRng(4) });
+    const advised = lines.filter(l => l.includes('Para crecer:'));
+    assert.equal(advised.length, it.entrants.length);
+    it.entrants.forEach((e, i) => assert.ok(advised[i].includes(e.displayName)));
+    assert.equal(new Set(advised.map(l => l.split('Para crecer:')[1])).size, advised.length, 'no advice twice');
+  }
+});
+
+test('the jury has time to say every line in full', async () => {
+  const CHARS_PER_SEC = 28; // the jury card's typing speed
+  for (let seed = 0; seed < 25; seed++) {
+    for (const it of generateDayPlan(PROGRAM, seed).sessions.flatMap(s => s.items)) {
+      if (it.program.kind === 'ceremony') continue;
+      const lines = await new TemplateFeedbackGenerator().generate({ item: it, rng: makeRng(seed) });
+      const st = createEngine([{ kind: 'adjudicate', dur: feedbackTime(it.entrants.length) }]);
+      st.lines = lines;
+      lines.forEach((line, i) => {
+        st.lineIdx = i;
+        assert.ok(lineDuration(st) * CHARS_PER_SEC >= line.length, `${lineDuration(st).toFixed(1)} s for: ${line}`);
+      });
+    }
+  }
 });
 
 // ── Learning TODO #3: pickFragment — RED until you implement it ───────────

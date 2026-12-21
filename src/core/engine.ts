@@ -168,12 +168,21 @@ export function step(st: EngineState, dtReal: number): Effect[] {
   return [];
 }
 
+/** Seconds the current jury line has: results get equal shares, feedback goes by length. */
+export function lineDuration(st: EngineState): number {
+  const { dur, kind } = seg(st);
+  if (kind !== 'adjudicate') return dur / Math.max(1, st.lines.length);
+  // The constant leaves short lines a moment to be read.
+  const weight = (line = '') => line.length + 12;
+  const total = st.lines.reduce((sum, line) => sum + weight(line), 0);
+  return total ? dur * weight(st.lines[st.lineIdx]) / total : dur;
+}
+
 function tickJuryLines(st: EngineState, dt: number): Effect[] {
   const s = seg(st);
   if ((s.kind !== 'adjudicate' && s.kind !== 'award') || st.lines.length === 0) return [];
   st.lineClock += dt;
-  const perLine = s.dur / Math.max(1, st.lines.length);
-  if (st.lineClock > perLine && st.lineIdx < st.lines.length - 1) {
+  if (st.lineClock > lineDuration(st) && st.lineIdx < st.lines.length - 1) {
     st.lineIdx += 1; st.lineClock = 0;
   }
   return [];

@@ -245,8 +245,7 @@ function voiceJury({ mode, line }: ReturnType<typeof E.juryState>): void {
   if (key === prevJuryLine) return;
   prevJuryLine = key;
   if (!key || engine.speed > 1 || engine.paused) return;
-  const dur = (engine.segments[engine.cursor]?.dur ?? 0) / Math.max(1, engine.lines.length);
-  synth.say(line, { voice: 'judge', captions: false, rate: mode === 'announcing' ? 0.9 : 1, fit: Math.max(1, dur - 0.3) });
+  synth.say(line, { voice: 'judge', captions: false, rate: mode === 'announcing' ? 0.9 : 1, fit: Math.max(1, E.lineDuration(engine) - 0.3) });
 }
 
 // The competitions whose jury is still writing: a line under the channel bug,
