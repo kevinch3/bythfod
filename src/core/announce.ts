@@ -1,7 +1,7 @@
 import type { Rite } from './timeline.ts';
 import type { DayPlan, ItemPlan, LanguageCode, OffstageResult } from './types.ts';
 // What the announcer says as an item takes the stage. Pure module: main.ts
-// hands the result to the speech synthesiser.
+// hands the result to the synth, which says it in made-up speech and captions it.
 
 /** A line for the announcer, in the language it should be read in. */
 export interface Announcement {

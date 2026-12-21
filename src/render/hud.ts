@@ -9,6 +9,8 @@ export interface HudHandlers {
   onSpeed(): void;
   onJump(ordinal: number): void;
   onVolume(v: number): void;
+  /** Turns captions on or off; returns whether they are now on. */
+  onCaptions(): boolean;
   onStart(values: SetupValues): void;
   onConnect(values: SetupValues): void;
 }
@@ -45,6 +47,7 @@ export class Hud {
     $('bStartOffline').onclick = () => this.h.onStart(this.setupValues());
 
     this._soundOn = true;
+    $('bCaptions').onclick = () => $('bCaptions').setAttribute('aria-pressed', String(this.h.onCaptions()));
     $('bVol').onclick = () => {
       this._soundOn = !this._soundOn;
       $('bVol').textContent = this._soundOn ? 'Sonido' : 'Silencio';

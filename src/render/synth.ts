@@ -1,6 +1,10 @@
 // Audio engine: sampled General MIDI instruments and applause (smplr, streamed
-// from a CDN) and the browser's speech synthesis for the announcer and the
-// recitations. Nothing here is bundled or hosted by this repo.
+// from a CDN) and generated, made-up speech for everyone who talks. Nothing
+// here is bundled or hosted by this repo.
+import { babble } from '../core/babble.ts';
+import type { BabbleOptions, Cue } from '../core/babble.ts';
+import { utter } from './voice.ts';
+import type { VoiceName } from './voice.ts';
 
 /** One step of a track: note name (or 'R' for a rest) and duration in beats. */
 export type Note = [string, number];
@@ -35,31 +39,14 @@ export interface SmplrModule {
   Soundfont(ac: AudioContext, options: { instrument: string; destination: AudioNode }): SampledInstrument;
 }
 
-export interface SayOptions {
-  /** BCP 47 tag; the voice is picked by its primary subtag. */
+export interface SayOptions extends BabbleOptions {
+  /** BCP 47 tag of the text, for the captions. */
   lang?: string;
-  rate?: number;
-  pitch?: number;
-}
-
-/** Which voice languages to try, in order, for a requested language. */
-const VOICE_FALLBACKS: Record<string, readonly string[]> = {
-  // Welsh voices are rare; a British English voice reads Welsh text least badly.
-  cy: ['cy', 'en-GB', 'en'],
-  es: ['es-AR', 'es'],
-};
-
-/** The best installed voice for `lang`, or undefined to let the browser choose. */
-export function pickVoice<V extends { lang: string }>(voices: readonly V[], lang: string): V | undefined {
-  const primary = lang.split('-')[0] as string;
-  const wanted = VOICE_FALLBACKS[primary] ?? [lang, primary];
-  // Android reports tags with an underscore (es_AR).
-  const tag = (v: V) => v.lang.replace('_', '-').toLowerCase();
-  for (const want of wanted) {
-    const hit = voices.find(v => tag(v) === want.toLowerCase() || tag(v).startsWith(`${want.toLowerCase()}-`));
-    if (hit) return hit;
-  }
-  return undefined;
+  voice?: VoiceName;
+  /** False for a line that is already on screen somewhere else. */
+  captions?: boolean;
+  /** False to only caption the line. */
+  aloud?: boolean;
 }
 
 export class Synth {
@@ -73,6 +60,10 @@ export class Synth {
   vol = MASTER_VOLUME;
   /** The audio context is up: applause works, and tracks play once sampled. */
   ready = false;
+  /** Told what is being said, so it can be captioned. */
+  onCaptions: ((cues: readonly Cue[], lang: string) => void) | null = null;
+  /** Cuts short whoever is talking. */
+  private hush: () => void = () => {};
   private booting: Promise<boolean> | null = null;
   private readonly loadSmplr: () => Promise<SmplrModule>;
 
@@ -93,9 +84,6 @@ export class Synth {
     this.out = this.ac.createGain(); this.out.gain.value = this.vol;
     this.out.connect(this.ac.destination);
     this.ready = true;
-    // Chrome fills its voice list asynchronously; asking now means it is there
-    // by the first announcement.
-    if ('speechSynthesis' in window) speechSynthesis.getVoices();
 
     const first = this.loadInstruments(this.ac, this.out);
     const giveUp = new Promise<boolean>(res => setTimeout(() => res(false), BOOT_WAIT_MS));
@@ -134,22 +122,19 @@ export class Synth {
     return t - t0;
   }
 
-  /** Speaks `text`, replacing whatever was being said. Silent when muted. */
-  say(text: string, { lang = 'cy-GB', rate = 0.95, pitch = 1 }: SayOptions = {}): void {
-    if (!('speechSynthesis' in window) || this.vol === 0) return;
-    speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = lang; u.rate = rate; u.pitch = pitch;
-    const voice = pickVoice(speechSynthesis.getVoices(), lang);
-    if (voice) { u.voice = voice; u.lang = voice.lang; }
-    speechSynthesis.speak(u);
+  /** Says `text` in made-up speech, replacing whatever was being said. */
+  say(text: string, { lang = 'cy', voice = 'hostEs', captions = true, aloud = true, ...pace }: SayOptions = {}): void {
+    const speech = babble(text, pace);
+    this.hush();
+    if (captions) this.onCaptions?.(speech.cues, lang);
+    if (aloud && this.ready && this.ac && this.out) this.hush = utter(this.ac, this.out, speech, voice);
   }
 
   silence(): void {
     for (const inst of Object.values(this.inst)) inst.stop();
     this.nodes.forEach(n => { try { n.stop?.(); n.disconnect?.(); } catch(e){} });
     this.nodes = [];
-    if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
+    this.hush();
   }
 
   /**
@@ -193,10 +178,9 @@ export class Synth {
     this.nodes.push(src, flt, g);
   }
 
-  /** Master volume. Speech bypasses the gain node, so muting cancels it. */
+  /** Master volume. */
   setVol(v: number): void {
     this.vol = v;
     if (this.out && this.ac) this.out.gain.linearRampToValueAtTime(v, this.ac.currentTime + 0.05);
-    if (v === 0 && typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
   }
 }

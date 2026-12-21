@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Synth, pickVoice } from '../src/render/synth.ts';
+import { Synth } from '../src/render/synth.ts';
 import { MUSIC } from '../src/render/music.ts';
 
 // A Synth that is "booted" without a browser: a clock and recording instruments.
@@ -95,12 +95,13 @@ test('the recitations are spoken, in the language of the item', () => {
   }
 });
 
-test('pickVoice prefers the language, then a sensible stand-in', () => {
-  const v = lang => ({ lang });
-  const all = [v('en-US'), v('es-ES'), v('en-GB'), v('es_AR'), v('cy-GB')];
-  assert.equal(pickVoice(all, 'cy-GB').lang, 'cy-GB');
-  assert.equal(pickVoice(all, 'es-AR').lang, 'es_AR', 'Android-style tag');
-  assert.equal(pickVoice([v('en-US'), v('en-GB')], 'cy-GB').lang, 'en-GB', 'no Welsh voice → British English');
-  assert.equal(pickVoice([v('es-ES')], 'es-AR').lang, 'es-ES');
-  assert.equal(pickVoice([v('fr-FR')], 'cy-GB'), undefined, 'nothing close → browser default');
+test('a line is captioned even when it is not said aloud, and the jury can opt out', () => {
+  const { s } = rig();
+  const captioned = [];
+  s.onCaptions = (cues, lang) => captioned.push({ cues, lang });
+  s.say('Competencia 31. Solo.', { lang: 'es-AR', aloud: false });
+  s.say('Da iawn.', { captions: false, aloud: false });
+  assert.equal(captioned.length, 1);
+  assert.equal(captioned[0].lang, 'es-AR');
+  assert.equal(captioned[0].cues[0].text, 'Competencia 31. Solo.');
 });

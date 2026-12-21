@@ -141,11 +141,10 @@ export const MUSIC: Record<string, (s: Synth, lang?: LanguageCode) => void> = {
     ], bpm, 'choir_aahs', 46);
   },
   recitation(s: Synth, lang: LanguageCode = 'cy'): void {
-    s.say(POEMS[lang], { lang: SPEECH_LANG[lang] });
+    s.say(POEMS[lang], { lang: SPEECH_LANG[lang], voice: 'reciter', rate: 0.85 });
   },
   cydadrodd(s: Synth, lang: LanguageCode = 'cy'): void {
-    // One synthetic voice cannot recite in unison; a lower, slower one stands in for the group.
-    s.say(POEMS[lang], { lang: SPEECH_LANG[lang], rate: 0.85, pitch: 0.8 });
+    s.say(POEMS[lang], { lang: SPEECH_LANG[lang], voice: 'group', rate: 0.8 });
   },
   folk(s: Synth): void {
     const bpm = 84;
