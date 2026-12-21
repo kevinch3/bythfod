@@ -1,5 +1,5 @@
 import type { Rite } from './timeline.ts';
-import type { DayPlan, ItemPlan, LanguageCode, OffstageResult } from './types.ts';
+import type { DayPlan, ItemPlan, LanguageCode, Mishap, OffstageResult } from './types.ts';
 // What the announcer says as an item takes the stage. Pure module: main.ts
 // hands the result to the synth, which says it in made-up speech and captions it.
 
@@ -68,4 +68,23 @@ export function summonLine(pseudonym: string, call: number): Announcement {
     : call === 2 ? `Por segunda vez: que se ponga de pie «${pseudonym}».`
     : `Por tercera y última vez: ¿dónde está «${pseudonym}»?`;
   return { text, lang: 'es' };
+}
+
+/** How the hosts explain a mishap, in the language of the competition. */
+export function mishapLine(mishap: Mishap['kind'], name: string, lang: LanguageCode): Announcement {
+  const lines: Record<Mishap['kind'], Record<LanguageCode, string>> = {
+    absent: {
+      es: `¿${name}? ¿Está en la sala? No se presenta. Seguimos.`,
+      cy: `${name}? Ydych chi yma? Nac ydy. Ymlaen â ni.`,
+    },
+    mic: {
+      es: 'Un momento, por favor: el micrófono no funciona. Ahora sí.',
+      cy: "Un funud, os gwelwch yn dda: dydy'r meicroffon ddim yn gweithio. Dyna ni.",
+    },
+    late: {
+      es: `Cambio de orden: ${name} actúa al final.`,
+      cy: `Newid yn y drefn: ${name} yn olaf.`,
+    },
+  };
+  return { text: lines[mishap][lang], lang };
 }

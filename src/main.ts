@@ -15,7 +15,7 @@ import { TemplateFeedbackGenerator, generateWithTimeout } from './core/feedback.
 import { Synth } from './render/synth.ts';
 import { HYMNS } from './render/hymns.ts';
 import { MUSIC, SONGS, SPEECH_LANG } from './render/music.ts';
-import { announcement, offstageResult, riteLine, summonLine, verdictCall } from './core/announce.ts';
+import { announcement, mishapLine, offstageResult, riteLine, summonLine, verdictCall } from './core/announce.ts';
 import { Captions } from './render/captions.ts';
 import { StageRend } from './render/stage.ts';
 import { JuryRend, judgeFor } from './render/jury.ts';
@@ -78,6 +78,14 @@ function interpret(effects: E.Effect[]): void {
       case 'summon': {
         const pseudonym = itemsByOrdinal[fx.itemOrdinal]?.entrants[0]?.pseudonym;
         if (pseudonym) hostSays(summonLine(pseudonym, fx.call));
+        break;
+      }
+      case 'mishap': {
+        const item = itemsByOrdinal[fx.itemOrdinal];
+        const name = item?.entrants[fx.entrantIdx]?.displayName;
+        if (!item || !name) break;
+        if (fx.mishap === 'mic' && engine.speed <= 1) synth.micTrouble();
+        hostSays(mishapLine(fx.mishap, name, item.program.language));
         break;
       }
       case 'speak': handleSpeak(fx.itemOrdinal); break;
@@ -312,6 +320,7 @@ function updateSubtitles(pos: ReturnType<typeof E.positionState>, item: ItemPlan
     recall: 'El jurado tiene su veredicto',
     adjudicate: 'Beirniadaeth: habla el jurado',
     award: 'Gwobrau, entrega de premios',
+    mishap: 'Un pequeño imprevisto',
     summon: 'Se busca a quien ganó, en algún lugar de la sala',
     rise: 'Ya sabemos quién es',
     ceremony: 'Seremoni fawr yr Eisteddfod',
@@ -328,7 +337,7 @@ function updateLowerThird(
   item: ItemPlan,
   seg: Segment | undefined,
 ): void {
-  const show = ['perform', 'ceremony', 'summon', 'rise', 'bulletin', 'recall', 'adjudicate'].includes(pos.segKind ?? '');
+  const show = ['perform', 'ceremony', 'summon', 'rise', 'mishap', 'bulletin', 'recall', 'adjudicate'].includes(pos.segKind ?? '');
   $lt.hidden = !show;
   if (!show) return;
 
@@ -365,7 +374,16 @@ function updateLowerThird(
   if (pos.segKind === 'recall' || pos.segKind === 'adjudicate') {
     $('lt-tag').textContent = 'Veredicto';
     $('lt-name').textContent = `Comp. ${item.program.comp}: ${item.program.label}`;
-    $('lt-info').textContent = item.entrants.map(e => e.displayName).join(', ');
+    $('lt-info').textContent = item.entrants.filter(e => !e.absent).map(e => e.displayName).join(', ');
+    return;
+  }
+
+  if (pos.segKind === 'mishap' && seg?.mishap) {
+    $('lt-tag').textContent = 'Imprevisto';
+    $('lt-name').textContent = item.entrants[seg.entrantIdx ?? 0]?.displayName ?? '';
+    $('lt-info').textContent = {
+      absent: 'No se presenta', mic: 'Falla el micrófono', late: 'Viene en camino: actúa al final',
+    }[seg.mishap];
     return;
   }
 

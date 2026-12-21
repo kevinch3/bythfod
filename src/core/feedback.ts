@@ -193,6 +193,7 @@ export class TemplateFeedbackGenerator extends FeedbackGenerator {
     const tech = TECH[kind as keyof typeof TECH] ?? TECH.solo;
     const lines: string[] = [];
     const advice = rng.split('advice').shuffle(ADVICE[kind] ?? VOICE_ADVICE);
+    const present = item.entrants.filter(e => !e.absent);
     const adviceFor = (i: number) => advice[i % advice.length];
 
     const opening = pickFrag(APERTURA, this.recent, rng);
@@ -201,13 +202,13 @@ export class TemplateFeedbackGenerator extends FeedbackGenerator {
 
     if (item.placements === 'desierto') {
       lines.push(pickFrag(DESIERTO_LINES, this.recent, rng));
-      lines.push(...item.entrants.map((e, i) => `${e.displayName}. Para crecer: ${adviceFor(i)}.`));
+      lines.push(...present.map((e, i) => `${e.displayName}. Para crecer: ${adviceFor(i)}.`));
       return lines;
     }
 
-    // Everyone hears something, in the order they performed: the prizes stay a surprise.
+    // Everyone who came hears something, in programme order: the prizes stay a surprise.
     const placed = new Set(item.placements.map(p => p.entrantKey));
-    for (const [i, { key, displayName }] of item.entrants.entries()) {
+    for (const [i, { key, displayName }] of present.entries()) {
       if (!placed.has(key)) {
         lines.push(`${displayName}, gracias por animarse. Para crecer: ${adviceFor(i)}.`);
         continue;
