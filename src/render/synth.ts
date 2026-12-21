@@ -1,79 +1,176 @@
-// Vendored from bythfod app.js — NES audio engine (hz + Synth), ported to ES module.
-// ─────────────────────────────────────────────
-//  UTILITIES
-// ─────────────────────────────────────────────
+// Audio engine: sampled General MIDI instruments and applause (smplr, streamed
+// from a CDN) and the browser's speech synthesis for the announcer and the
+// recitations. Nothing here is bundled or hosted by this repo.
+
 /** One step of a track: note name (or 'R' for a rest) and duration in beats. */
 export type Note = [string, number];
 
-export function hz(name: string): number {
-  if (!name || name === 'R') return 0;
-  const m = {C:0,'C#':1,D:2,'D#':3,E:4,F:5,'F#':6,G:7,'G#':8,A:9,'A#':10,B:11};
-  const mt = name.match(/^([A-G]#?)(\d)$/);
-  if (!mt) return 0;
-  return 440 * Math.pow(2, (m[mt[1] as keyof typeof m] + (parseInt(mt[2] as string) - 4) * 12 - 9) / 12);
+/** The sampled voices the pieces in music.ts are written for. */
+export type InstrumentName = 'choir_aahs' | 'voice_oohs' | 'violin' | 'trumpet' | 'applause';
+
+const INSTRUMENTS: readonly InstrumentName[] = ['choir_aahs', 'voice_oohs', 'violin', 'trumpet', 'applause'];
+
+// Pinned: an unversioned URL would follow whatever smplr releases next.
+const SMPLR_URL = 'https://unpkg.com/smplr@1.3.0/dist/index.mjs';
+
+/** Master gain with sound on. Above 1 because the samples are recorded quiet:
+ *  measured peaks stay under 0.4 at this setting. */
+export const MASTER_VOLUME = 1.5;
+
+/** Pitches for successive applause takes, so overlaps do not phase. */
+const CLAP_NOTES = ['C4', 'G3', 'E4'] as const;
+
+/** How long boot() holds the show for the first instrument before starting anyway. */
+const BOOT_WAIT_MS = 8000;
+
+/** The slice of a smplr instrument this file uses. */
+export interface SampledInstrument {
+  ready: Promise<void>;
+  start(event: { note: string; time: number; duration: number; velocity: number }): unknown;
+  stop(): void;
 }
 
-// ─────────────────────────────────────────────
-//  NES AUDIO ENGINE
-// ─────────────────────────────────────────────
+/** The slice of the smplr module this file uses. */
+export interface SmplrModule {
+  Soundfont(ac: AudioContext, options: { instrument: string; destination: AudioNode }): SampledInstrument;
+}
+
+export interface SayOptions {
+  /** BCP 47 tag; the voice is picked by its primary subtag. */
+  lang?: string;
+  rate?: number;
+  pitch?: number;
+}
+
+/** Which voice languages to try, in order, for a requested language. */
+const VOICE_FALLBACKS: Record<string, readonly string[]> = {
+  // Welsh voices are rare; a British English voice reads Welsh text least badly.
+  cy: ['cy', 'en-GB', 'en'],
+  es: ['es-AR', 'es'],
+};
+
+/** The best installed voice for `lang`, or undefined to let the browser choose. */
+export function pickVoice<V extends { lang: string }>(voices: readonly V[], lang: string): V | undefined {
+  const primary = lang.split('-')[0] as string;
+  const wanted = VOICE_FALLBACKS[primary] ?? [lang, primary];
+  // Android reports tags with an underscore (es_AR).
+  const tag = (v: V) => v.lang.replace('_', '-').toLowerCase();
+  for (const want of wanted) {
+    const hit = voices.find(v => tag(v) === want.toLowerCase() || tag(v).startsWith(`${want.toLowerCase()}-`));
+    if (hit) return hit;
+  }
+  return undefined;
+}
+
 export class Synth {
   /** Created on boot(), which must follow a user gesture. */
-  ac: AudioContext | null;
-  out: GainNode | null;
-  /** Currently sounding nodes, so silence() can stop them all. A mix of
-   *  oscillators and gains, so `stop` is optional. */
-  nodes: (AudioNode & { stop?: (when?: number) => void })[];
-  vol: number;
-  ready: boolean;
+  ac: AudioContext | null = null;
+  out: GainNode | null = null;
+  /** Instruments whose samples have arrived; a missing one plays nothing. */
+  inst: Partial<Record<InstrumentName, SampledInstrument>> = {};
+  /** Generated-applause nodes, so silence() can stop them. */
+  nodes: (AudioNode & { stop?: (when?: number) => void })[] = [];
+  vol = MASTER_VOLUME;
+  /** The audio context is up: applause works, and tracks play once sampled. */
+  ready = false;
+  private booting: Promise<boolean> | null = null;
+  private readonly loadSmplr: () => Promise<SmplrModule>;
 
-  constructor() {
-    this.ac = null; this.out = null;
-    this.nodes = []; this.vol = 0.22; this.ready = false;
+  constructor(loadSmplr: () => Promise<SmplrModule> = () => import(SMPLR_URL)) {
+    this.loadSmplr = loadSmplr;
   }
-  boot() {
-    if (this.ready) return;
+
+  /**
+   * Starts audio. Call from a user gesture: the context is created before the
+   * first await. Resolves true once the first instrument can play, or false if
+   * samples are unavailable or still loading after BOOT_WAIT_MS — the show
+   * goes on either way, and instruments join as they arrive.
+   */
+  boot(): Promise<boolean> {
+    if (this.booting) return this.booting;
     this.ac = new (window.AudioContext
       || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
     this.out = this.ac.createGain(); this.out.gain.value = this.vol;
-    this.out.connect(this.ac.destination); this.ready = true;
+    this.out.connect(this.ac.destination);
+    this.ready = true;
+    // Chrome fills its voice list asynchronously; asking now means it is there
+    // by the first announcement.
+    if ('speechSynthesis' in window) speechSynthesis.getVoices();
+
+    const first = this.loadInstruments(this.ac, this.out);
+    const giveUp = new Promise<boolean>(res => setTimeout(() => res(false), BOOT_WAIT_MS));
+    this.booting = Promise.race([first, giveUp]);
+    return this.booting;
   }
-  silence() {
+
+  /** Resolves true when the first instrument is playable, false if none can be. */
+  private async loadInstruments(ac: AudioContext, out: GainNode): Promise<boolean> {
+    let Soundfont: SmplrModule['Soundfont'];
+    try {
+      ({ Soundfont } = await this.loadSmplr());
+    } catch {
+      return false;
+    }
+    const loads = INSTRUMENTS.map(async name => {
+      const inst = Soundfont(ac, { instrument: name, destination: out });
+      await inst.ready;
+      this.inst[name] = inst;
+    });
+    // Promise.any: the first to finish wins; it rejects only if all fail.
+    return Promise.any(loads).then(() => true, () => false);
+  }
+
+  /** Schedules a sequence; returns how long it will sound, in seconds. */
+  track(seq: Note[], bpm: number, name: InstrumentName, velocity = 80, delay = 0): number {
+    const inst = this.inst[name];
+    if (!this.ready || !this.ac || !inst) return 0;
+    const spb = 60 / bpm;
+    const t0 = this.ac.currentTime;
+    let t = t0 + delay + 0.05;
+    for (const [note, dur] of seq) {
+      if (note !== 'R' && dur > 0) inst.start({ note, time: t, duration: dur * spb * 0.95, velocity });
+      t += dur * spb;
+    }
+    return t - t0;
+  }
+
+  /** Speaks `text`, replacing whatever was being said. Silent when muted. */
+  say(text: string, { lang = 'cy-GB', rate = 0.95, pitch = 1 }: SayOptions = {}): void {
+    if (!('speechSynthesis' in window) || this.vol === 0) return;
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = lang; u.rate = rate; u.pitch = pitch;
+    const voice = pickVoice(speechSynthesis.getVoices(), lang);
+    if (voice) { u.voice = voice; u.lang = voice.lang; }
+    speechSynthesis.speak(u);
+  }
+
+  silence(): void {
+    for (const inst of Object.values(this.inst)) inst.stop();
     this.nodes.forEach(n => { try { n.stop?.(); n.disconnect?.(); } catch(e){} });
     this.nodes = [];
+    if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
   }
-  pulseWave(duty: number): PeriodicWave {
-    const R = new Float32Array(64), I = new Float32Array(64);
-    for (let n=1;n<64;n++) I[n] = 2/(n*Math.PI) * Math.sin(n*Math.PI*duty);
-    return this.ac!.createPeriodicWave(R, I, {disableNormalization:true});
-  }
-  /** Schedules a sequence; returns how long it will sound, in seconds. */
-  track(seq: Note[], bpm: number, type: OscillatorType | 'pulse' = 'square',
-        vol = 0.1, duty = 0.5, delay = 0): number {
-    if (!this.ready) return 0;
-    // ready implies boot() ran, so both are set.
-    const ac = this.ac as AudioContext;
-    const out = this.out as GainNode;
-    const o = ac.createOscillator();
-    if (type==='pulse') o.setPeriodicWave(this.pulseWave(duty));
-    else o.type = type as OscillatorType;
-    const g = ac.createGain(); g.gain.value = 0;
-    o.connect(g); g.connect(out); o.start();
-    this.nodes.push(o, g);
-    const spb = 60/bpm;
-    let t = ac.currentTime + delay + 0.05;
-    for (const [note, dur] of seq) {
-      const f = hz(note), d = dur*spb;
-      if (f) {
-        o.frequency.setValueAtTime(f, t);
-        g.gain.setValueAtTime(vol, t);
-        g.gain.linearRampToValueAtTime(vol*.6, t + d*.72);
-        g.gain.setValueAtTime(0, t + d*.9);
-      } else { g.gain.setValueAtTime(0, t); }
-      t += d;
+
+  /**
+   * Claps for `dur` seconds. The sampled clap swells and dies in about 3.3 s,
+   * so longer applause is overlapping takes at different pitches. Until that
+   * sample has loaded (or with no connection) it is generated noise instead.
+   */
+  applause(dur: number): void {
+    const inst = this.inst.applause;
+    if (!this.ready || !this.ac || !inst) { this.noise(dur, 0.25); return; }
+    const TAKE = 3.2, EVERY = 2;
+    const t0 = this.ac.currentTime + 0.05;
+    for (let at = 0, i = 0; at < dur - 0.5; at += EVERY, i++) {
+      inst.start({
+        note: CLAP_NOTES[i % CLAP_NOTES.length] as string,
+        time: t0 + at, duration: Math.min(TAKE, dur - at), velocity: 100,
+      });
     }
-    o.stop(t + 0.1);
-    return t - ac.currentTime;
   }
+
+  /** Generated applause: the fallback for applause(). */
   noise(dur: number, vol = 0.13): void {
     if (!this.ready) return;
     const ac = this.ac as AudioContext;
@@ -95,8 +192,11 @@ export class Synth {
     src.start(); src.stop(ac.currentTime+dur);
     this.nodes.push(src, flt, g);
   }
+
+  /** Master volume. Speech bypasses the gain node, so muting cancels it. */
   setVol(v: number): void {
     this.vol = v;
     if (this.out && this.ac) this.out.gain.linearRampToValueAtTime(v, this.ac.currentTime + 0.05);
+    if (v === 0 && typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
   }
 }

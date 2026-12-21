@@ -1,10 +1,22 @@
 import type { Note, Synth } from './synth.ts';
-// Vendored from bythfod app.js — the 13 chiptune pieces (M), ported to ES module.
-/** Each piece drives the synth; MUSIC_BY_KIND maps a programme kind to them. */
-export const MUSIC: Record<string, (s: Synth) => void> = {
-  fanfare(s: Synth): void {
-    s.track([['C5',.35],['E5',.35],['G5',.35],['C6',.8],['R',.2],['B5',.3],['C6',1.1]], 200,'pulse',.14,.5);
-  },
+import type { LanguageCode } from '../core/types.ts';
+// The 13 pieces. The note data comes from the original chiptune demo; each line
+// is now played by a sampled instrument, and the recitations are spoken.
+
+/** What the reciters say. Both are public-domain verse, one per programme language. */
+const POEMS: Record<LanguageCode, string> = {
+  // Evan James, "Hen Wlad Fy Nhadau" (1856)
+  cy: 'Mae hen wlad fy nhadau yn annwyl i mi, gwlad beirdd a chantorion, enwogion o fri. '
+    + 'Ei gwrol ryfelwyr, gwladgarwyr tra mad, dros ryddid collasant eu gwaed.',
+  // Gustavo Adolfo Bécquer, Rima LIII (1871)
+  es: 'Volverán las oscuras golondrinas en tu balcón sus nidos a colgar, '
+    + 'y otra vez con el ala a sus cristales, jugando llamarán.',
+};
+export const SPEECH_LANG: Record<LanguageCode, string> = { cy: 'cy-GB', es: 'es-AR' };
+
+/** Each piece drives the synth; MUSIC_BY_KIND maps a programme kind to them.
+ *  `lang` is the item's language: only the spoken pieces use it. */
+export const MUSIC: Record<string, (s: Synth, lang?: LanguageCode) => void> = {
   choir(s: Synth): void {
     const bpm=78;
     s.track([
@@ -16,7 +28,7 @@ export const MUSIC: Record<string, (s: Synth) => void> = {
       ['B4',1],['A4',1],['G4',1],['F#4',1],
       ['A4',1.5],['G4',.5],['F#4',1],['E4',1],
       ['G4',3.5],['R',.5],
-    ], bpm,'pulse',.09,.5);
+    ], bpm, 'choir_aahs', 75);
     s.track([
       ['E4',1],['F#4',.5],['G4',.5],['E4',1],['E4',1],
       ['F#4',1],['G4',1],['F#4',.5],['E4',.5],
@@ -26,13 +38,13 @@ export const MUSIC: Record<string, (s: Synth) => void> = {
       ['G4',1],['F#4',1],['E4',1],['D4',1],
       ['F#4',1.5],['E4',.5],['D4',1],['C4',1],
       ['E4',3.5],['R',.5],
-    ], bpm,'pulse',.065,.125);
+    ], bpm, 'choir_aahs', 62);
     s.track([
       ['G2',2],['D3',2],['A2',2],['D3',2],
       ['D3',2],['A3',2],['G2',4],
       ['C3',2],['F3',2],['G2',2],['D3',2],
       ['G2',4],['R',0],
-    ], bpm,'triangle',.085);
+    ], bpm, 'choir_aahs', 85);
   },
   solo(s: Synth): void {
     const bpm=70;
@@ -45,13 +57,13 @@ export const MUSIC: Record<string, (s: Synth) => void> = {
       ['E5',1],['E5',1],['E5',1],['D5',1],
       ['D5',1],['E5',1],['D5',1],['C5',1],
       ['C5',4],
-    ], bpm,'pulse',.13,.5);
+    ], bpm, 'voice_oohs', 85);
     s.track([
       ['C3',2],['G3',2],['C3',4],
       ['G2',2],['G3',2],['C3',2],['E3',2],
       ['C3',2],['G3',2],['C3',4],
       ['G2',4],['C3',4],
-    ], bpm,'triangle',.08);
+    ], bpm, 'choir_aahs', 50);
   },
   duo(s: Synth): void {
     const bpm=96;
@@ -64,7 +76,7 @@ export const MUSIC: Record<string, (s: Synth) => void> = {
       ['G5',2],['E5',2],
       ['D5',1],['E5',1],['F5',1],['G5',1],
       ['C5',4],
-    ], bpm,'pulse',.10,.5);
+    ], bpm, 'voice_oohs', 84);
     s.track([
       ['E5',1],['C5',1],['D5',1],['B4',1],
       ['C5',1],['A4',1],['B4',2],
@@ -74,13 +86,13 @@ export const MUSIC: Record<string, (s: Synth) => void> = {
       ['E5',2],['C5',2],
       ['B4',1],['C5',1],['D5',1],['E5',1],
       ['A4',4],
-    ], bpm,'pulse',.085,.125);
+    ], bpm, 'choir_aahs', 68);
     s.track([
       ['C3',2],['G2',2],['C3',2],['G3',2],
       ['C3',2],['D3',2],['G2',4],
       ['F3',2],['C3',2],['G2',2],['C3',2],
       ['G2',4],['C3',4],
-    ], bpm,'triangle',.08);
+    ], bpm, 'choir_aahs', 46);
   },
   violin(s: Synth): void {
     const bpm=62;
@@ -94,14 +106,13 @@ export const MUSIC: Record<string, (s: Synth) => void> = {
       ['B5',1.5],['A5',.5],['G5',1],['F#5',1],
       ['A5',4],
     ];
-    s.track(mel, bpm,'triangle',.12);
-    s.track(mel, bpm,'pulse',.055,.5);
+    s.track(mel, bpm, 'violin', 115);
     s.track([
       ['D3',2],['A3',2],['A2',4],
       ['D3',2],['A2',2],['D3',4],
       ['G3',2],['D3',2],['A2',4],
       ['D3',4],['A2',4],
-    ], bpm,'triangle',.085);
+    ], bpm, 'violin', 70);
   },
   trumpet(s: Synth): void {
     const bpm=110;
@@ -118,7 +129,7 @@ export const MUSIC: Record<string, (s: Synth) => void> = {
       ['G5',1],['F5',.5],['E5',.5],
       ['D5',1],['C5',.5],['D5',.5],
       ['C5',2.5],['R',.5],
-    ], bpm,'square',.15);
+    ], bpm, 'trumpet', 86);
     s.track([
       ['C3',1],['G3',1],['C3',1],['G3',1],
       ['G2',2],['D3',2],['C3',2],['G2',2],
@@ -127,50 +138,14 @@ export const MUSIC: Record<string, (s: Synth) => void> = {
       ['D3',2],['G2',2],['C3',2.5],['R',.5],
       ['F3',2],['C3',2],['G2',2],['G3',2],
       ['C3',2.5],['R',.5],
-    ], bpm,'triangle',.085);
+    ], bpm, 'choir_aahs', 46);
   },
-  recitation(s: Synth): void {
-    const bpm = 96;
-    s.track([
-      // phrase 1
-      ['G4',.4],['R',.25],['G4',.4],['R',.2],['A4',.6],['R',.55],
-      ['G4',.4],['R',.2],['F4',.4],['R',.2],['G4',.7],['R',.85],
-      // phrase 2
-      ['A4',.4],['R',.25],['A4',.4],['R',.2],['B4',.6],['R',.5],
-      ['A4',.4],['R',.2],['G4',.4],['R',.2],['F4',.4],['R',.9],
-      // phrase 3 — descend
-      ['G4',.4],['R',.2],['F4',.4],['R',.25],['E4',.6],['R',.6],
-      ['F4',.4],['R',.2],['G4',.4],['R',.2],['A4',.7],['R',.8],
-      // phrase 4 — rise
-      ['A4',.4],['R',.25],['B4',.4],['R',.2],['A4',.6],['R',.5],
-      ['G4',.4],['R',.2],['A4',.5],['R',.3],['G4',.8],['R',.9],
-      // phrase 5 — final settle
-      ['G4',.4],['R',.25],['A4',.4],['R',.2],['G4',.9],['R',.65],
-      ['G4',.4],['R',.2],['G4',.4],['R',.25],['G4',1.1],['R',1.5],
-    ], bpm,'triangle',.055);
+  recitation(s: Synth, lang: LanguageCode = 'cy'): void {
+    s.say(POEMS[lang], { lang: SPEECH_LANG[lang] });
   },
-  cydadrodd(s: Synth): void {
-    const bpm = 96;
-    const phrases: Note[] = [
-      ['G4',.4],['R',.25],['G4',.4],['R',.2],['A4',.6],['R',.55],
-      ['G4',.4],['R',.2],['F4',.4],['R',.2],['G4',.7],['R',.85],
-      ['A4',.4],['R',.25],['A4',.4],['R',.2],['B4',.6],['R',.5],
-      ['A4',.4],['R',.2],['G4',.4],['R',.2],['F4',.4],['R',.9],
-      ['G4',.4],['R',.2],['F4',.4],['R',.25],['E4',.6],['R',.6],
-      ['F4',.4],['R',.2],['G4',.4],['R',.2],['A4',.7],['R',.8],
-      ['A4',.4],['R',.25],['B4',.4],['R',.2],['A4',.6],['R',.5],
-      ['G4',.4],['R',.2],['A4',.5],['R',.3],['G4',.8],['R',.9],
-      ['G4',.4],['R',.25],['A4',.4],['R',.2],['G4',.9],['R',.65],
-      ['G4',.4],['R',.2],['G4',.4],['R',.25],['G4',1.1],['R',1.5],
-    ];
-    // lead voice
-    s.track(phrases, bpm,'triangle',.055);
-    // second voice a fifth up, slightly delayed
-    const upper: Note[] = phrases.map(([n, d]) => [n === 'R' ? 'R' : n.replace(/(\d)$/, v => String(+v + 1)), d]);
-    s.track(upper, bpm,'triangle',.032, 0.5, 0.07);
-    // third voice — low octave, more delayed
-    const lower: Note[] = phrases.map(([n, d]) => [n === 'R' ? 'R' : n.replace(/(\d)$/, v => String(+v - 1)), d]);
-    s.track(lower, bpm,'triangle',.025, 0.5, 0.14);
+  cydadrodd(s: Synth, lang: LanguageCode = 'cy'): void {
+    // One synthetic voice cannot recite in unison; a lower, slower one stands in for the group.
+    s.say(POEMS[lang], { lang: SPEECH_LANG[lang], rate: 0.85, pitch: 0.8 });
   },
   folk(s: Synth): void {
     const bpm = 84;
@@ -191,13 +166,13 @@ export const MUSIC: Record<string, (s: Synth) => void> = {
       ['C5',1],['B4',1],['A4',1],
       ['G4',1],['A4',1],['G4',1],
       ['G4',3],
-    ], bpm,'pulse',.12,.5);
+    ], bpm, 'voice_oohs', 82);
     s.track([
       ['G3',3],['C3',3],['D3',3],['G2',3],
       ['G3',3],['G3',3],['G2',3],['G2',3],
       ['C3',3],['G3',3],['F3',3],['G3',3],
       ['G2',3],['C3',3],['G2',3],['G2',3],
-    ], bpm,'triangle',.07);
+    ], bpm, 'choir_aahs', 50);
   },
   dance(s: Synth): void {
     const bpm = 138;
@@ -218,7 +193,7 @@ export const MUSIC: Record<string, (s: Synth) => void> = {
       ['E5',.5],['D5',.5],['C5',.5],['B4',.5],
       ['A4',.5],['B4',.5],['C5',.5],['D5',.5],
       ['C5',2],
-    ], bpm,'square',.10);
+    ], bpm, 'violin', 115);
     s.track([
       ['C3',1],['G2',1],['C3',1],['G2',1],
       ['G2',1],['G3',1],['C3',2],
@@ -228,7 +203,7 @@ export const MUSIC: Record<string, (s: Synth) => void> = {
       ['G2',2],['G3',2],
       ['C3',1],['G2',1],['G3',1],['G2',1],
       ['C3',4],
-    ], bpm,'triangle',.08);
+    ], bpm, 'violin', 70);
   },
   hymn(s: Synth): void {
     const bpm = 60;
@@ -241,7 +216,7 @@ export const MUSIC: Record<string, (s: Synth) => void> = {
       ['C5',2],['B4',1],['A4',3],
       ['A4',2],['G4',1],['F4',2],['G4',1],
       ['E4',2],['D4',1],['C4',3],
-    ], bpm,'pulse',.11,.5);
+    ], bpm, 'choir_aahs', 78);
     s.track([
       ['E4',3],['F4',3],
       ['C4',3],['B3',3],
@@ -251,7 +226,7 @@ export const MUSIC: Record<string, (s: Synth) => void> = {
       ['E4',3],['F4',3],
       ['F4',3],['D4',3],
       ['C4',3],['G3',3],
-    ], bpm,'pulse',.07,.125);
+    ], bpm, 'choir_aahs', 62);
     s.track([
       ['C3',3],['F2',3],
       ['G2',3],['G3',3],
@@ -261,7 +236,7 @@ export const MUSIC: Record<string, (s: Synth) => void> = {
       ['A2',3],['D3',3],
       ['D3',3],['G2',3],
       ['C3',3],['G2',3],
-    ], bpm,'triangle',.085);
+    ], bpm, 'choir_aahs', 80);
   },
   delynnewydd(s: Synth): void {
     const bpm = 126;
@@ -282,7 +257,7 @@ export const MUSIC: Record<string, (s: Synth) => void> = {
       ['G5',2],['F#5',2],
       ['G4',1],['A4',1],['B4',1],['D5',1],
       ['G5',2],['G4',2],
-    ], bpm,'pulse',.12,.5);
+    ], bpm, 'violin', 112);
     // Harmony — diatonic thirds below the melody
     s.track([
       ['E4',.5],['G4',.5],['B4',.5],['E5',.5], ['F#5',2],
@@ -297,7 +272,7 @@ export const MUSIC: Record<string, (s: Synth) => void> = {
       ['E5',2],['D5',2],
       ['E4',1],['F#4',1],['G4',1],['B4',1],
       ['E5',2],['E4',2],
-    ], bpm,'pulse',.07,.125);
+    ], bpm, 'violin', 84);
     // Bass — root–fifth quarter-note pulse
     s.track([
       ['G2',2],['D3',2],
@@ -312,7 +287,7 @@ export const MUSIC: Record<string, (s: Synth) => void> = {
       ['D3',4],
       ['G2',4],
       ['G2',2],['D3',2],
-    ], bpm,'triangle',.085);
+    ], bpm, 'violin', 70);
   },
   ceremoni(s: Synth): void {
     const bpm = 108;
@@ -334,7 +309,7 @@ export const MUSIC: Record<string, (s: Synth) => void> = {
       ['G5',1],['F#5',1],['E5',1],['D5',1],
       ['G5',1],['A5',1],['G5',.5],['F#5',.5],['G5',2],
       ['G5',4],
-    ], bpm,'square',.15);
+    ], bpm, 'trumpet', 88);
     // ─── Harmony + bass enter after calls (~7.1 s) ──────────────────
     s.track([
       ['E5',1],['F#5',1],['G5',1],['A5',2],['B5',1],['A5',1],['G5',2],
@@ -345,7 +320,7 @@ export const MUSIC: Record<string, (s: Synth) => void> = {
       ['E5',1],['D5',1],['C5',1],['B4',1],
       ['E5',1],['F#5',1],['E5',.5],['D5',.5],['E5',2],
       ['E5',4],
-    ], bpm,'pulse',.07,.125, 7.1);
+    ], bpm, 'choir_aahs', 60, 7.1);
     s.track([
       ['C3',2],['G2',2],['C3',2],['G2',2],
       ['G2',2],['D3',2],['C3',2],['G2',2],['G2',4],
@@ -354,7 +329,7 @@ export const MUSIC: Record<string, (s: Synth) => void> = {
       ['F3',1],['C3',1],['G2',1],['D3',1],
       ['G2',1],['G3',1],['C3',1],['G2',1],
       ['C3',4],
-    ], bpm,'triangle',.085, 0.5, 7.1);
+    ], bpm, 'choir_aahs', 70, 7.1);
   },
 };
 

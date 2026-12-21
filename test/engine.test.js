@@ -33,8 +33,7 @@ const run = (st, seconds, dt = 0.05) => {
 
 test('start fades in, then enters the first intro', () => {
   const st = mk();
-  const fx = [...start(st), ...run(st, 0.5)];
-  assert.ok(fx.some(e => e.type === 'fanfare'), 'fanfare on item fade-in');
+  start(st); run(st, 0.5);
   assert.ok(stageState(st).overlay > 0 && stageState(st).overlay < 1, 'mid-fade');
   run(st, 1.0);
   assert.equal(st.phase, 'segment');
@@ -65,8 +64,7 @@ test('award entry emits exactly one award effect for the item', () => {
 test('items are separated by fade-out/fade-in and the show ends in done', () => {
   const st = mk();
   start(st);
-  const fx = run(st, 12); // item 1 total 8s + fades
-  assert.ok(fx.some(e => e.type === 'fanfare'), 'second fanfare for item 2');
+  run(st, 12); // item 1 total 8s + fades
   assert.equal(SEGS[st.cursor].itemOrdinal, 2);
   run(st, 30);
   assert.equal(st.phase, 'done');

@@ -1,9 +1,8 @@
-// Vendored from bythfod rend-html.js — DOM stage renderer (StageRend), renamed StageRend, ES module.
-// Coordinate space 256×224 × S=3. Contract: render({actType, phase, overlay, banner, spotMode, n, actT}).
-// ─────────────────────────────────────────────
-//  HTML/CSS RENDERER  — replaces canvas Rend
-//  Stage coordinate space: 256×224 (×3 → 768×672 CSS)
-// ─────────────────────────────────────────────
+// DOM + inline-SVG stage renderer, drawn as a live broadcast of the hall.
+// Performers are placed in a 256×224 logical space (centre x = 128), scaled by
+// S and offset inside the 1440×900 frame by #l-performers (see stage.css); the
+// fixed scenery below is drawn straight in frame pixels.
+// Contract: render({actType, phase, overlay, banner, spotMode, n, actT}).
 /** What the engine asks the stage to draw. */
 export interface StageState {
   actType: string;
@@ -18,35 +17,92 @@ export interface StageState {
 /** A per-frame updater: given the frame counter and current state, mutate DOM. */
 type Anim = (f: number, state: StageState) => void;
 
-export class StageRend {
-  static S     = 3;
-  static SKINS = ['#eec8a0','#deb07c','#bc7440','#8a5028','#663018','#eed4b8'];
-  static ROBES = ['#1c3288','#142472','#223694','#182a82','#28389e'];
+const SVG = (body: string, cls = '') =>
+  `<svg class="${cls}" viewBox="0 0 1440 900" preserveAspectRatio="none" aria-hidden="true">${body}</svg>`;
 
-  private readonly stage: HTMLElement;
+const SCENE = {
+  bg: SVG(
+    `<defs><linearGradient id="g-wall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#070A14"/><stop offset="1" stop-color="#151B33"/></linearGradient></defs>` +
+    `<rect width="1440" height="900" fill="url(#g-wall)"/><rect x="250" width="940" height="552" fill="#0D1226"/>`),
+  floor: SVG(
+    `<defs><linearGradient id="g-floor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7A4E26"/><stop offset="1" stop-color="#2E1B0E"/></linearGradient></defs>` +
+    `<rect y="552" width="1440" height="258" fill="url(#g-floor)"/>` +
+    `<path d="M0 590h1440M0 644h1440M0 716h1440" stroke="#1E1209" stroke-width="2" opacity=".6"/>` +
+    `<rect y="808" width="1440" height="92" fill="#04060D"/>`),
+  risers: SVG(
+    `<rect x="330" y="440" width="780" height="58" fill="#3B2412"/><rect x="330" y="440" width="780" height="7" fill="#5A3A1E"/>` +
+    `<rect x="290" y="496" width="860" height="58" fill="#4B2F18"/><rect x="290" y="496" width="860" height="7" fill="#6B4726"/>`),
+  curtains: SVG(
+    `<defs><linearGradient id="g-cur" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2A0812"/><stop offset=".3" stop-color="#6A1528"/><stop offset=".55" stop-color="#3A0B18"/><stop offset=".8" stop-color="#5C1223"/><stop offset="1" stop-color="#22060E"/></linearGradient></defs>` +
+    `<rect width="270" height="664" fill="url(#g-cur)"/><rect x="1170" width="270" height="664" fill="url(#g-cur)"/>` +
+    `<rect width="1440" height="46" fill="#3A0B18"/><rect y="46" width="1440" height="6" fill="#B58A3A"/>`),
+  spots: SVG(
+    `<defs><linearGradient id="g-beam" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFE9B0" stop-opacity=".34"/><stop offset="1" stop-color="#FFE9B0" stop-opacity="0"/></linearGradient>` +
+    `<radialGradient id="g-pool"><stop offset="0" stop-color="#FFD98A" stop-opacity=".5"/><stop offset="1" stop-color="#FFD98A" stop-opacity="0"/></radialGradient></defs>` +
+    `<g class="s-center"><path d="M695 46h50l130 580H565z" fill="url(#g-beam)"/><ellipse cx="720" cy="590" rx="300" ry="70" fill="url(#g-pool)"/></g>` +
+    `<g class="s-duo"><path d="M585 46h46l120 580H465zM817 46h46l120 580H697z" fill="url(#g-beam)"/><ellipse cx="724" cy="590" rx="420" ry="76" fill="url(#g-pool)"/></g>` +
+    `<g class="s-choir"><path d="M450 46h50l110 580H330zM695 46h50l115 580H580zM940 46h50l120 580H830z" fill="url(#g-beam)"/><ellipse cx="720" cy="590" rx="540" ry="90" fill="url(#g-pool)"/></g>` +
+    `<g class="s-announcer"><path d="M330 46h44l110 680H230z" fill="url(#g-beam)"/><ellipse cx="360" cy="690" rx="200" ry="56" fill="url(#g-pool)"/></g>`),
+};
+
+/** A singer, facing the hall. Colours come from --skin / --hair / --robe. */
+const FIG_FRONT =
+  `<ellipse class="f-shadow" cx="30" cy="147" rx="24" ry="4"/>` +
+  `<path class="f-robe" d="M8 62q22-22 44 0l4 86H4z"/><path class="f-light" d="M8 62q22-22 44 0l1 20q-23-14-46 0z"/>` +
+  `<ellipse class="f-skin" cx="30" cy="26" rx="15" ry="18"/><path class="f-hair" d="M15 24q0-20 15-20t15 20q-15-12-30 0z"/>` +
+  `<path class="f-shade" d="M30 8a15 18 0 0 1 15 18a15 18 0 0 1-15 18z"/>`;
+const FIG_BOOK = `<rect class="f-book" x="16" y="80" width="28" height="20" rx="2"/>`;
+/** Folk dancers: a full skirt, shawl and Welsh hat, or waistcoat and breeches. */
+const FIG_FOLK_F =
+  `<ellipse class="f-shadow" cx="30" cy="147" rx="28" ry="4"/>` +
+  `<path class="f-folk" d="M12 62q18-18 36 0l2 30l9 56H1l9-56z"/><path class="f-apron" d="M20 92h20l4 54H16z"/>` +
+  `<path class="f-shawl" d="M10 64l20 22 20-22v16q-20 14-40 0z"/>` +
+  `<ellipse class="f-skin" cx="30" cy="30" rx="14" ry="17"/><path class="f-shade" d="M30 13a14 17 0 0 1 14 17a14 17 0 0 1-14 17z"/>` +
+  `<path class="f-hat" d="M10 18h40v6H10zM20 18l3-17h14l3 17z"/><path class="f-apron" d="M15 24h30v5H15z"/>`;
+const FIG_FOLK_M =
+  `<ellipse class="f-shadow" cx="30" cy="147" rx="24" ry="4"/>` +
+  `<path class="f-trousers" d="M13 96h34l3 52H33l-3-34-3 34H10z"/><path class="f-apron" d="M9 64q21-18 42 0l-3 36H12z"/>` +
+  `<path class="f-folk" d="M12 62q8-6 14-7l4 16 4-16q6 1 14 7l-3 38H15z"/>` +
+  `<ellipse class="f-skin" cx="30" cy="26" rx="15" ry="18"/><path class="f-hair" d="M15 24q0-20 15-20t15 20q-15-12-30 0z"/>` +
+  `<path class="f-shade" d="M30 8a15 18 0 0 1 15 18a15 18 0 0 1-15 18z"/>`;
+
+/** Props, each drawn in its own box and anchored at its bottom centre. */
+const PROPS: Record<string, { w: number; h: number; svg: string }> = {
+  mic: { w: 24, h: 118, svg: `<path d="M12 22v92M3 116h18" stroke="#9AA0AC" stroke-width="3" stroke-linecap="round"/><rect x="6" y="2" width="12" height="22" rx="6" fill="#C9CED8"/>` },
+  violin: { w: 64, h: 160, svg: `<g transform="rotate(-24 40 56)"><ellipse cx="40" cy="60" rx="9" ry="13" fill="#8A4B1F"/><rect x="38" y="24" width="4" height="30" fill="#3B2412"/></g><path d="M22 74l40-34" stroke="#F5F3EE" stroke-width="2" stroke-linecap="round"/>` },
+  trumpet: { w: 64, h: 160, svg: `<path d="M30 44H4" stroke="#E0B64A" stroke-width="6" stroke-linecap="round"/><path d="M6 44L-8 34v20z" fill="#E0B64A"/><rect x="14" y="38" width="12" height="12" rx="3" fill="#B58A3A"/>` },
+  podium: { w: 84, h: 96, svg: `<path d="M10 20h64l-6 76H16z" fill="#4B2F18"/><path d="M4 8h76v14H4z" fill="#6B4726"/><path d="M26 44h32" stroke="#B58A3A" stroke-width="3"/>` },
+  atril: { w: 70, h: 104, svg: `<path d="M35 34v64M18 100h34" stroke="#2A335A" stroke-width="6" stroke-linecap="round"/><path d="M6 10h58l-4 26H10z" fill="#1C2648"/><path d="M6 10h58" stroke="#1FB5A6" stroke-width="4"/>` },
+  piano: { w: 240, h: 130, svg: `<path d="M6 44q60-34 150-30t78 34v26H6z" fill="#0A0C14"/><path d="M6 44q60-34 150-30t78 34" fill="none" stroke="#2A335A" stroke-width="2"/><rect x="6" y="70" width="228" height="12" fill="#F5F3EE"/><path d="M22 82v46M218 82v46M120 82v46" stroke="#0A0C14" stroke-width="8"/>` },
+  throne: { w: 130, h: 200, svg: `<path d="M22 6q43-12 86 0v110H22z" fill="#5A3A1E"/><path d="M34 20q31-8 62 0v84H34z" fill="#7A1528"/><path d="M10 110h110v34H10z" fill="#6B4726"/><path d="M16 144v54M114 144v54" stroke="#4B2F18" stroke-width="12"/><circle cx="22" cy="6" r="8" fill="#B58A3A"/><circle cx="108" cy="6" r="8" fill="#B58A3A"/>` },
+};
+
+export class StageRend {
+  static S     = 4;
+  static SKINS = ['#E8C3A0','#D9A27C','#B97C52','#8F5A36','#6B4028','#EBCFB4'];
+  static HAIRS = ['#241A16','#3B2A1F','#17110F','#6B4A2B','#8A8C91','#2B1B14'];
+  static ROBES = ['#243B73','#1C2E5A','#2B4585','#20346A','#2F4C8F'];
+
   private f: number;
   private _prevType: string | null;
   private _prevPhase: string | null;
   private _anims: Anim[];
   private _sparkling: boolean;
-  private _prevBanner: string | null | undefined;
   /** The stage's fixed layers, by id suffix. */
   private readonly L: Record<string, HTMLElement>;
 
   constructor(stageEl: HTMLElement) {
-    this.stage = stageEl;
     this.f     = 0;
     this._prevType   = null;
     this._prevPhase  = null;
     this._anims      = [];   // [(f, state) => void]  per-frame updaters
     this._sparkling  = false;
-    this._prevBanner = undefined;
 
     this.L = {};
-    ['bg','floor','risers','curtains','performers','spots','audience','overlay','banner','sparkles']
+    ['bg','floor','risers','curtains','performers','spots','audience','overlay','sparkles']
       .forEach(id => { this.L[id] = stageEl.querySelector(`#l-${id}`) as HTMLElement; });
 
-    this._buildFootlights();
+    for (const id of ['bg', 'floor', 'risers', 'curtains', 'spots'] as const) this.L[id].innerHTML = SCENE[id];
     this._buildAudience();
   }
 
@@ -60,8 +116,9 @@ export class StageRend {
       this._prevType  = state.actType;
       this._prevPhase = state.phase;
       this._buildPerfs(state);
-      this.L.spots.dataset.spot = state.spotMode || 'center';
-      this.L.risers.style.display = state.actType === 'ceremoni' ? 'none' : '';
+      this.L.spots.dataset.spot = state.actType === 'empty' || !state.actType ? 'none' : state.spotMode || 'center';
+      // The risers are for choirs; dances and the ceremony need the open floor.
+      this.L.risers.style.display = ['ceremoni', 'longways', 'dancer'].includes(state.actType) ? 'none' : '';
     }
 
     // Per-frame animations
@@ -70,14 +127,7 @@ export class StageRend {
     // Overlay fade
     this.L.overlay.style.opacity = String(state.overlay ?? 0);
 
-    // Banner (only update on change)
-    if (state.banner !== this._prevBanner) {
-      this._prevBanner = state.banner;
-      this.L.banner.hidden = !state.banner;
-      if (state.banner) this.L.banner.textContent = state.banner;
-    }
-
-    // Sparkles
+    // Camera flashes from the hall
     const wantSpark = state.phase === 'applause';
     if (wantSpark !== this._sparkling) {
       this._sparkling = wantSpark;
@@ -88,52 +138,22 @@ export class StageRend {
     this.L.audience.classList.toggle('applause', state.phase === 'applause');
   }
 
-  setTheme(name: string): void { this.stage.dataset.theme = name; }
-
-  // ── SCENE ────────────────────────────────────────────────────────────
-
-  _buildFootlights(): void {
-    const S = StageRend.S;
-    for (let i = 0; i < 8; i++) {
-      const d = this._el('div', 'footlight');
-      d.style.left = `${(14 + i * 32) * S}px`;
-      d.style.animationDelay = `${-(i * 0.9).toFixed(2)}s`;
-      this.L.floor.appendChild(d);
-    }
-  }
-
   // ── AUDIENCE ─────────────────────────────────────────────────────────
 
+  /** Two rows of silhouettes along the bottom edge, with hands for the applause. */
   _buildAudience(): void {
-    const S = StageRend.S, au = this.L.audience;
     let s = 7919;
     const rn = () => { s = (s * 1664525 + 1013904223) & 0xffffffff; return (s >>> 0) / 4294967295; };
-    const HC = ['#0a0314','#14061e','#080a12','#04030c','#1c0a04','#120800'];
-    const BC = ['#040208','#07030c','#050506','#020204'];
-    const SK = StageRend.SKINS;
-
-    for (const {y, n, sp} of [{y:195,n:22,sp:11.6},{y:204,n:20,sp:12.8},{y:213,n:18,sp:14.2}]) {
-      for (let i = 0; i < n; i++) {
-        const x  = Math.floor(i * sp + rn() * 3 + 4);
-        const w  = 7 + Math.floor(rn() * 4);
-        const bc = BC[Math.floor(rn() * 4)];
-        const hc = HC[Math.floor(rn() * 6)];
-
-        au.appendChild(this._el('div', 'a-seat',
-          `left:${x*S}px;top:${(y+4)*S}px;width:${w*S}px;height:${9*S}px;background:${bc}`));
-        au.appendChild(this._el('div', 'a-head',
-          `left:${x*S}px;top:${y*S}px;width:${(w-1)*S}px;height:${5*S}px;background:${hc}`));
-
-        if (rn() > .55) {
-          au.appendChild(this._el('div', 'a-face',
-            `left:${(x+1)*S}px;top:${(y+1)*S}px;width:${Math.max(3,(w-3)*S)}px;height:${3*S}px;background:${SK[Math.floor(rn()*4)]}`));
-        } else { rn(); }
-
-        const hand = this._el('div', 'a-hand',
-          `left:${(x+1)*S}px;top:${(y-8)*S}px;width:${(w-2)*S}px;--hc:${SK[0]};animation-delay:${(rn()*1.2).toFixed(2)}s`);
-        au.appendChild(hand);
+    let body = '';
+    for (const { y, r, step, fill } of [{ y: 782, r: 30, step: 104, fill: '#0A0E1C' }, { y: 812, r: 42, step: 148, fill: '#04060D' }]) {
+      for (let x = step * 0.4; x < 1440; x += step) {
+        const cx = Math.round(x + (rn() - .5) * step * .3), rr = Math.round(r * (.9 + rn() * .2));
+        const d = (rn() * 1.2).toFixed(2);
+        body += `<g fill="${fill}"><ellipse cx="${cx}" cy="${y + rr * 2.1}" rx="${rr * 1.7}" ry="${rr * 1.3}"/><circle cx="${cx}" cy="${y}" r="${rr}"/>` +
+          `<g class="a-hand" style="animation-delay:${d}s"><rect x="${cx - rr - 6}" y="${y - rr - 22}" width="${rr * .55}" height="${rr}" rx="6"/><rect x="${cx + rr * .45 + 6}" y="${y - rr - 22}" width="${rr * .55}" height="${rr}" rx="6"/></g></g>`;
       }
     }
+    this.L.audience.innerHTML = SVG(body);
   }
 
   // ── PERFORMERS ───────────────────────────────────────────────────────
@@ -177,11 +197,14 @@ export class StageRend {
       el.classList.contains('person') && !el.classList.contains('facing-back'));
   }
 
+  /** Where a performer at logical x leaves the stage: behind the nearer curtain. */
+  private _wingDx(x: number): number {
+    return (x < 128 ? -(x + 30) : (256 - x) + 30) * StageRend.S;
+  }
+
   _walkIn(): void {
-    const S = StageRend.S;
     this._walkers().forEach((el, i) => {
-      const targetX = parseInt(el.style.left, 10) / S;
-      const startDx = (targetX < 128 ? -(targetX + 24) : (256 - targetX) + 24) * S;
+      const startDx = this._wingDx(parseFloat(el.style.left) / StageRend.S);
       const T = 50, delay = i * 4;
       let f0: number | null = null;
       this._anims.push(f => {
@@ -189,20 +212,16 @@ export class StageRend {
         const t = f - f0 - delay;
         if (t < 0) { el.style.transform = `translateX(${startDx}px)`; return; }
         const p = Math.min(1, t / T);
-        if (p >= 1) return; // arrived — the builder's bob anim takes over
+        if (p >= 1) return; // arrived — the builder's sway takes over
         const ease = 1 - Math.pow(1 - p, 2);
-        const dx = Math.round((startDx / S) * (1 - ease)) * S;
-        const step = Math.round(Math.sin(t * 0.6) * 0.8) * S;
-        el.style.transform = `translate(${dx}px, ${step}px)`;
+        el.style.transform = `translate(${startDx * (1 - ease)}px, ${Math.sin(t * 0.6) * 3}px)`;
       });
     });
   }
 
   _walkOff(): void {
-    const S = StageRend.S;
     this._walkers().forEach((el, i) => {
-      const x = parseInt(el.style.left, 10) / S;
-      const endDx = (x < 128 ? -(x + 24) : (256 - x) + 24) * S;
+      const endDx = this._wingDx(parseFloat(el.style.left) / StageRend.S);
       const T = 55, delay = 12 + i * 3; // a short bow to the applause first
       let f0: number | null = null;
       this._anims.push(f => {
@@ -210,11 +229,16 @@ export class StageRend {
         const t = f - f0 - delay;
         if (t <= 0) return;
         const p = Math.min(1, t / T);
-        const ease = p * p;
-        const dx = Math.round((endDx / S) * ease) * S;
-        const step = p < 1 ? Math.round(Math.sin(t * 0.6) * 0.8) * S : 0;
-        el.style.transform = `translate(${dx}px, ${step}px)`;
+        el.style.transform = `translate(${endDx * p * p}px, ${p < 1 ? Math.sin(t * 0.6) * 3 : 0}px)`;
       });
+    });
+  }
+
+  /** A singer's gentle sway, shared by the listed elements. */
+  private _sway(els: HTMLElement[], speed: number, phase = 0, amp = 2): void {
+    this._anims.push(f => {
+      const y = Math.sin(f * speed + phase) * amp;
+      for (const el of els) el.style.transform = `translateY(${y}px)`;
     });
   }
 
@@ -227,99 +251,75 @@ export class StageRend {
     let idx = 0;
     for (const row of rows) {
       if (!row.count) continue;
-      const sp = 20, totalW = (row.count - 1) * sp;
-      let x = Math.floor((256 - totalW) / 2);
+      const sp = 24;
+      let x = 128 - ((row.count - 1) * sp) / 2;
       for (let i = 0; i < row.count; i++, idx++, x += sp) {
-        const el = this._person(x, row.footY, idx * 3 + 1, idx);
+        const el = this._person(x, row.footY, idx * 3 + 1, idx, FIG_FRONT + FIG_BOOK);
         this.L.performers.appendChild(el);
-        if (anim) {
-          const ii = idx;
-          this._anims.push(f => {
-            el.style.transform = `translateY(${Math.round(Math.sin(f * .082 + ii * .95) * .6) * StageRend.S}px)`;
-          });
-        }
+        if (anim) this._sway([el], .082, idx * .95, 1.6);
       }
     }
   }
 
   _soloist(anim: boolean): void {
-    const mic = this._prop('mic', 127, 132);
     const p   = this._person(128, 132, 2, 0);
-    this.L.performers.append(mic, p);
-    if (anim) this._anims.push(f => {
-      const by = Math.round(Math.sin(f * .06) * .5) * StageRend.S;
-      p.style.transform = mic.style.transform = `translateY(${by}px)`;
-    });
+    const mic = this._prop('mic', 136, 133);
+    this.L.performers.append(p, mic);
+    if (anim) this._sway([p], .06);
   }
 
   _duo(anim: boolean): void {
-    const m1 = this._prop('mic', 99, 132),  p1 = this._person(100, 132, 0, 0);
-    const m2 = this._prop('mic', 157, 132), p2 = this._person(158, 132, 4, 2);
-    this.L.performers.append(m1, p1, m2, p2);
-    if (anim) this._anims.push(f => {
-      const b1 = Math.round(Math.sin(f * .06) * .5)      * StageRend.S;
-      const b2 = Math.round(Math.sin(f * .065 + 1.1) * .5) * StageRend.S;
-      p1.style.transform = m1.style.transform = `translateY(${b1}px)`;
-      p2.style.transform = m2.style.transform = `translateY(${b2}px)`;
-    });
+    const p1 = this._person(100, 132, 0, 0), m1 = this._prop('mic', 108, 133);
+    const p2 = this._person(158, 132, 4, 2), m2 = this._prop('mic', 150, 133);
+    this.L.performers.append(p1, m1, p2, m2);
+    if (anim) { this._sway([p1], .06); this._sway([p2], .065, 1.1); }
   }
 
   _violinist(anim: boolean): void {
     const p  = this._person(128, 132, 1, 2);
-    const vn = this._prop('violin', 128, 132);
+    const vn = this._prop('violin', 128, 132.5);
     this.L.performers.append(p, vn);
-    if (anim) this._anims.push(f => {
-      const by = Math.round(Math.sin(f * .07) * .5) * StageRend.S;
-      p.style.transform = vn.style.transform = `translateY(${by}px)`;
-    });
+    if (anim) this._sway([p, vn], .07);
   }
 
   _trumpeter(anim: boolean): void {
     const p  = this._person(128, 132, 4, 3);
-    const tr = this._prop('trumpet', 120, 132);
+    const tr = this._prop('trumpet', 128, 132.5);
     this.L.performers.append(p, tr);
-    if (anim) this._anims.push(f => {
-      const by = Math.round(Math.sin(f * .07) * .4) * StageRend.S;
-      p.style.transform = tr.style.transform = `translateY(${by}px)`;
-    });
+    if (anim) this._sway([p, tr], .07, 0, 1.5);
   }
 
   _reciter(anim: boolean): void {
-    const pod = this._prop('podium', 120, 136);
     const p   = this._person(128, 132, 0, 4);
-    this.L.performers.append(pod, p);
-    if (anim) this._anims.push(f => {
-      p.style.transform = `translateY(${Math.round(Math.sin(f * .04) * .3) * StageRend.S}px)`;
-    });
+    const pod = this._prop('podium', 128, 136);
+    this.L.performers.append(p, pod);
+    if (anim) this._sway([p], .04, 0, 1.2);
   }
 
   _trio(anim: boolean): void {
-    [100, 128, 156].forEach((x, i) => {
-      const mic = this._prop('mic', x - 1, 132);
+    [96, 128, 160].forEach((x, i) => {
       const p   = this._person(x, 132, i * 2 + 1, i);
-      this.L.performers.append(mic, p);
-      if (anim) this._anims.push(f => {
-        const by = Math.round(Math.sin(f * .065 + i * 1.1) * .5) * StageRend.S;
-        p.style.transform = mic.style.transform = `translateY(${by}px)`;
-      });
+      const mic = this._prop('mic', x + 8, 133);
+      this.L.performers.append(p, mic);
+      if (anim) this._sway([p], .065, i * 1.1);
     });
   }
 
   _announcer(): void {
     const p1  = this._person(29, 160, 0, 0);
-    const p2  = this._person(47, 160, 5, 0);
-    const pod = this._prop('atril', 38, 160);
+    const p2  = this._person(49, 160, 5, 0);
+    const pod = this._prop('atril', 39, 163);
     this.L.performers.append(p1, p2, pod);
-    this._anims.push(f => {
-      p1.style.transform = `translateY(${Math.round(Math.sin(f * .05) * .5)      * StageRend.S}px)`;
-      p2.style.transform = `translateY(${Math.round(Math.sin(f * .055 + 0.8) * .5) * StageRend.S}px)`;
-    });
+    this._sway([p1], .05);
+    this._sway([p2], .055, 0.8);
   }
 
   _pianist(): void {
-    const piano = this._prop('piano', 200, 110);
-    const p     = this._personBack(203, 132, 0, 4);
-    this.L.performers.append(piano, p);
+    // At the keyboard end, behind the instrument; never walks on or off.
+    const p     = this._person(190, 133, 0, 4);
+    p.classList.add('facing-back');
+    const piano = this._prop('piano', 220, 136);
+    this.L.performers.append(p, piano);
   }
 
   _dancer(n: number, anim: boolean): void {
@@ -327,17 +327,16 @@ export class StageRend {
       this.L.performers.appendChild(this._folkFig(128, 132, 0, anim));
       return;
     }
-    [88, 128, 168].forEach((x, i) => this.L.performers.appendChild(this._folkFig(x, 115, i + 5, anim)));
-    [74, 100, 128, 156, 182].forEach((x, i) => this.L.performers.appendChild(this._folkFig(x, 130, i, anim)));
+    [88, 128, 168].forEach((x, i) => this.L.performers.appendChild(this._folkFig(x, 118, i + 5, anim)));
+    [70, 99, 128, 157, 186].forEach((x, i) => this.L.performers.appendChild(this._folkFig(x, 138, i, anim)));
   }
 
   _longways(anim: boolean): void {
-    const S = StageRend.S;
     const xs = [52, 86, 118, 150, 184], P = 420;
     const ease = (p: number) => p < .5 ? 2*p*p : 1 - Math.pow(-2*p+2, 2)/2;
     /** Eased progress of `t` through the window [s, e]. */
     const seg  = (s: number, e: number, t: number) => ease(Math.max(0, Math.min(1, (t - s) / (e - s))));
-    const CROSS = 11, yA = 120, yB = 134, yMid = 127;
+    const CROSS = 11, yA = 118, yB = 142, yMid = 130;
 
     const couples = xs.map((bx, i) => {
       const a = this._folkFig(bx, yA, i * 2,     anim);
@@ -353,30 +352,25 @@ export class StageRend {
       const pass = Math.sin(cr * Math.PI);
 
       couples.forEach(({a, b}, i) => {
-        const ax = Math.round(xs[i] + cr * CROSS);
-        const ay = Math.round(yA + adv * (yMid - yA) - pass * 2);
-        const bx = Math.round(xs[i] - cr * CROSS);
-        const by = Math.round(yB - adv * (yB - yMid) + pass * 2);
-        a.style.left = `${ax * S}px`; a.style.top = `${ay * S}px`;
-        b.style.left = `${bx * S}px`; b.style.top = `${by * S}px`;
+        this._place(a, xs[i] + cr * CROSS, yA + adv * (yMid - yA) - pass * 2);
+        this._place(b, xs[i] - cr * CROSS, yB - adv * (yB - yMid) + pass * 2);
       });
     });
   }
 
   _ceremoni(anim: boolean): void {
-    const S = StageRend.S;
-    const throne     = this._prop('throne', 128, 148);
+    const throne     = this._prop('throne', 128, 128);
     const trumpeter  = this._person(80, 132, 4, 3);
-    const tr         = this._prop('trumpet', 72, 132);
-    const folkGroup  = [74, 100, 128, 156, 182].map((x, i) => {
-      const el = this._folkFig(x, 130, i, false);
+    const tr         = this._prop('trumpet', 80, 132.5);
+    const folkGroup  = [70, 99, 128, 157, 186].map((x, i) => {
+      const el = this._folkFig(x, 146, i, false);
       el.style.opacity = '0';
       return el;
     });
-    const poet = this._person(128, 132, 2, 0);
+    const poet = this._person(128, 134, 2, 0);
     poet.style.opacity = '0';
 
-    this.L.performers.append(throne, tr, trumpeter, ...folkGroup, poet);
+    this.L.performers.append(throne, trumpeter, tr, ...folkGroup, poet);
 
     this._anims.push((f, state) => {
       const t = state.actT || 0;
@@ -386,75 +380,70 @@ export class StageRend {
       poet.style.opacity      = t >= 13 ? '1' : '0';
 
       if (anim) {
-        trumpeter.style.transform = `translateY(${Math.round(Math.sin(f*.07)*.4)*S}px)`;
-        if (t >= 13) poet.style.transform = `translateY(${Math.round(Math.sin(f*.04)*.3)*S}px)`;
+        const y = Math.sin(f * .07) * 1.5;
+        trumpeter.style.transform = tr.style.transform = `translateY(${y}px)`;
+        if (t >= 13) poet.style.transform = `translateY(${Math.sin(f * .04) * 1.2}px)`;
       }
     });
   }
 
   // ── DOM BUILDERS ──────────────────────────────────────────────────────
 
-  _person(x: number, footY: number, skinIdx: number, robeIdx: number): HTMLElement {
-    const S    = StageRend.S;
-    const skin = StageRend.SKINS[skinIdx % 6];
-    const robe = StageRend.ROBES[robeIdx % 5];
-    const el   = this._el('div', 'person',
-      `left:${x*S}px;top:${footY*S}px;--skin:${skin};--robe:${robe}`);
-    el.innerHTML =
-      `<div class="p-shadow"></div>` +
-      `<div class="p-coat"></div>` +
-      `<div class="p-head"><div class="p-hair"></div><span class="p-eye l"></span><span class="p-eye r"></span></div>` +
-      `<div class="p-foot l"></div><div class="p-foot r"></div>`;
+  /** Puts an element's foot point at logical (x, footY); nearer means in front. */
+  private _place(el: HTMLElement, x: number, footY: number): void {
+    el.style.left = `${x * StageRend.S}px`;
+    el.style.top = `${footY * StageRend.S}px`;
+    el.style.zIndex = String(Math.round(footY * 10));
+  }
+
+  private _figure(cls: string, x: number, footY: number, vars: string, body: string): HTMLElement {
+    const el = this._el('div', cls, vars);
+    el.innerHTML = `<svg class="fig" viewBox="0 0 60 150" aria-hidden="true">${body}</svg>`;
+    this._place(el, x, footY);
     return el;
   }
 
-  _personBack(x: number, footY: number, skinIdx: number, robeIdx: number): HTMLElement {
-    const el = this._person(x, footY, skinIdx, robeIdx);
-    el.classList.add('facing-back');
-    return el;
+  _person(x: number, footY: number, skinIdx: number, robeIdx: number, body = FIG_FRONT): HTMLElement {
+    return this._figure('person', x, footY,
+      `--skin:${StageRend.SKINS[skinIdx % 6]};--hair:${StageRend.HAIRS[(skinIdx + robeIdx) % 6]};--robe:${StageRend.ROBES[robeIdx % 5]}`, body);
   }
 
   _folkFig(x: number, footY: number, idx: number, anim: boolean): HTMLElement {
-    const S      = StageRend.S;
     const female = !(idx & 1);
     const slot   = Math.floor(idx / 2) % 6;
-    const sc     = ['#b82858','#174882','#1a5c20','#7a1818','#b86418','#1a4860'][slot];
-    const el     = this._el('div', `person folk ${female ? 'female' : 'male'}`,
-      `left:${x*S}px;top:${footY*S}px;--skin:${StageRend.SKINS[idx%6]};--folk-sc:${sc}`);
-    el.innerHTML =
-      `<div class="p-shadow"></div>` +
-      `<div class="p-coat folk-body"></div>` +
-      `<div class="p-head"><div class="p-hair"></div><span class="p-eye l"></span><span class="p-eye r"></span></div>` +
-      `<div class="p-foot l"></div><div class="p-foot r"></div>`;
+    const sc     = ['#B3284F','#24508C','#2B6B3A','#8C2424','#C06A1E','#256072'][slot];
+    const el     = this._figure(`person folk ${female ? 'female' : 'male'}`, x, footY,
+      `--skin:${StageRend.SKINS[idx % 6]};--hair:${StageRend.HAIRS[idx % 6]};--folk-sc:${sc}`,
+      female ? FIG_FOLK_F : FIG_FOLK_M);
 
     if (anim) {
       const ph = idx * 1.3;
       this._anims.push(f => {
         const p = f * .09 + ph;
-        el.style.transform = `translate(${Math.round(Math.sin(p))*S}px,${Math.round(Math.sin(p*.7)*.8)*S}px)`;
+        el.style.transform = `translate(${Math.sin(p) * 4}px,${Math.sin(p * .7) * 3}px)`;
       });
     }
     return el;
   }
 
   _prop(type: string, x: number, footY: number): HTMLElement {
-    const S  = StageRend.S;
-    const el = this._el('div', `prop prop-${type}`,
-      `left:${x*S}px;top:${footY*S}px`);
+    const { w, h, svg } = PROPS[type] as { w: number; h: number; svg: string };
+    const el = this._el('div', `prop prop-${type}`);
+    el.innerHTML = `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" style="left:${-w / 2}px" aria-hidden="true">${svg}</svg>`;
+    this._place(el, x, footY);
     return el;
   }
 
-  // ── SPARKLES ──────────────────────────────────────────────────────────
+  // ── CAMERA FLASHES ────────────────────────────────────────────────────
 
   _setSparkles(on: boolean): void {
     const l = this.L.sparkles;
-    if (!on) { l.innerHTML = ''; return; }
-    const cols = ['#ffdd44','#ff88cc','#88ffcc','#aaddff','#ffaa44'];
-    for (let i = 0; i < 16; i++) {
-      l.appendChild(this._el('div', 'sparkle',
-        `left:${Math.floor(Math.random()*234+8)*StageRend.S}px;` +
-        `top:${Math.floor(Math.random()*180+8)*StageRend.S}px;` +
-        `background:${cols[i%5]};animation-delay:${(Math.random()*.8).toFixed(2)}s`));
+    l.innerHTML = '';
+    if (!on) return;
+    for (let i = 0; i < 9; i++) {
+      l.appendChild(this._el('div', 'flash',
+        `left:${Math.floor(60 + Math.random() * 1320)}px;top:${Math.floor(736 + Math.random() * 56)}px;` +
+        `animation-delay:${(Math.random() * 2.4).toFixed(2)}s`));
     }
   }
 

@@ -7,16 +7,17 @@ programas reales de los eisteddfodau patagónicos, sin usar sus datos), jurado
 con devoluciones, premios — todo escrito en vivo en la base de
 [eistedglobal](../web/revamps/eistedglobal-revamp) (edición sandbox **2099**).
 
-Tres paneles:
+Tres piezas:
 
-1. **Escenario** — el renderer NES de la demo previa de este repo (preservada
-   en el commit `06c9095`), ahora vendorizado como módulos ES en `js/render/`
-   (`stage` · `synth` · `music`).
-2. **Jury cam** — primer plano oscuro del beirniad en su mesa (mic, papeles,
-   botella), activo durante la deliberación y el anuncio de premios.
-3. **Tablero de resultados** — pantalla de sala que lee la API: orden del día,
-   NAWR/NESAF y ganadores *confirmados por la base de datos* (el POST del premio
-   viaja a SQLite y vuelve por polling ≤3 s).
+1. **Escenario** — la sala como una transmisión en vivo: el escenario ocupa
+   toda la pantalla (escenografía y figuras en SVG, `render/stage.ts`), con un
+   zócalo que nombra a quien está en escena. La demo NES original sigue en el
+   commit `06c9095`; el sonido también dejó el chiptune (ver [Audio](#audio)).
+2. **Jury cam** — recuadro del beirniad en su mesa, arriba a la derecha; se
+   agranda durante la deliberación y el anuncio de premios.
+3. **Resultados** — la barra inferior muestra qué sigue y el último resultado;
+   PROGRAMA abre el orden del día y los ganadores *confirmados por la base de
+   datos* (el POST del premio viaja a SQLite y vuelve por polling ≤3 s).
 
 ## Correr
 
@@ -46,7 +47,7 @@ ahora apunta al API local (`http://localhost:3000/api`) en vez del productivo �
 revertir esa línea si querés que `ng serve` vuelva a pegarle al servidor real.
 
 Controles: `Espacio` o PAUSA/SEGUIR · velocidad ×0.5–×4 · PROGRAMA abre el
-listado (click en un ítem = saltar a él) · SONIDO on/off · selector de tema.
+listado (click en un ítem = saltar a él) · SONIDO on/off.
 
 ## Sin backend: el mock
 
@@ -96,6 +97,29 @@ js/render   synth+music+stage (vendorizados de bythfod) · jury · board · hud
 El engine es puro (`step(state, dt) → effects[]`): main.js interpreta los
 efectos (piezas del sintetizador, POST de premios, líneas del jurado). La API
 es la autoridad sobre resultados; el engine, sobre el tiempo.
+
+## Audio
+
+Sin chiptune y sin archivos de audio en el repo: todo llega por streaming o lo
+pone el navegador.
+
+- **Instrumentos** — [`smplr`](https://github.com/danigb/smplr) (fijado en
+  `1.3.0`, cargado con `import()` desde unpkg) reproduce muestras General MIDI:
+  `trumpet`, `choir_aahs`, `voice_oohs`, `violin` y `applause`, ~3 MB cada una. Las piezas
+  de `render/music.ts` conservan las notas originales (`[nota, tiempos]`) y
+  solo eligen instrumento y velocidad (0–127).
+- **Locutor y recitaciones** — `speechSynthesis` del navegador. Cada ítem se
+  anuncia en su idioma (`core/announce.ts`) y `recitation`/`cydadrodd` se
+  dicen, no se tocan. Casi ningún navegador trae voz galesa: el texto `cy` cae
+  en una voz `en-GB` (se entiende, no es auténtico).
+- **Aplausos** — la muestra GM `applause`, en tomas superpuestas (dura ~3 s);
+  mientras no llega, o sin internet, ruido blanco filtrado generado en el momento.
+
+El primer click crea el `AudioContext` y espera al primer instrumento (hasta
+8 s); los demás se suman cuando terminan de bajar, y una pieza cuyo instrumento
+todavía no llegó simplemente no suena. Sin internet la función corre igual, con
+locutor y aplausos generados pero sin música. La voz no pasa por el nodo de ganancia:
+SONIDO off la cancela, y a velocidad mayor que ×1 el locutor calla.
 
 ## TODO(vos) — contribuciones de aprendizaje
 

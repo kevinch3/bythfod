@@ -12,7 +12,8 @@ import { makeRng } from './core/rng.ts';
 import * as E from './core/engine.ts';
 import { TemplateFeedbackGenerator, generateWithTimeout } from './core/feedback.ts';
 import { Synth } from './render/synth.ts';
-import { MUSIC } from './render/music.ts';
+import { MUSIC, SPEECH_LANG } from './render/music.ts';
+import { announcement } from './core/announce.ts';
 import { StageRend } from './render/stage.ts';
 import { JuryRend, judgeFor } from './render/jury.ts';
 import { BoardRend } from './render/board.ts';
@@ -24,7 +25,7 @@ const synth = new Synth();
 const $ = (id: string): HTMLElement => document.getElementById(id) as HTMLElement;
 const stageRend = new StageRend($('stage'));
 const juryRend = new JuryRend($('jury'));
-const board = new BoardRend($('board'));
+const board = new BoardRend(document.body);
 const feedbackGen = new TemplateFeedbackGenerator();
 const paneJury = $('pane-jury');
 
@@ -39,8 +40,8 @@ function setupPlan(seed: number): DayPlan {
   itemsByOrdinal = Object.fromEntries(plan.sessions.flatMap(s => s.items).map(i => [i.ordinal, i]));
   engine = E.createEngine(buildTimeline(plan), { itemsByOrdinal });
   hud.buildProgram(plan);
-  board.setHeader(`${PROGRAM.festival.toUpperCase()} · ${CONFIG.SIM_YEAR} · SIMULACIÓN · seed ${seed}`);
-  board.buildOrder(plan);
+  board.setHeader(`${PROGRAM.festival} ${CONFIG.SIM_YEAR}, simulación (seed ${seed})`);
+  board.reset();
   return plan;
 }
 
@@ -49,14 +50,28 @@ function setupPlan(seed: number): DayPlan {
 function interpret(effects: E.Effect[]): void {
   for (const fx of effects) {
     switch (fx.type) {
-      case 'music': if (fx.piece) MUSIC[fx.piece]?.(synth); break;
+      case 'music': {
+        // Effects are interpreted as the engine enters a segment, so the cursor
+        // is on the item being performed.
+        const item = itemsByOrdinal[engine.segments[engine.cursor]?.itemOrdinal ?? -1];
+        if (fx.piece) MUSIC[fx.piece]?.(synth, item?.program.language);
+        break;
+      }
       case 'silence': synth.silence(); break;
-      case 'noise': synth.noise(5.5, 0.15); break;
-      case 'fanfare': setTimeout(() => { if (synth.ready) MUSIC.fanfare(synth); }, 500); break;
+      case 'noise': synth.applause(5.5); break;
+      case 'announce': handleAnnounce(fx.itemOrdinal); break;
       case 'speak': handleSpeak(fx.itemOrdinal); break;
       case 'award': handleAward(fx.itemOrdinal); break;
     }
   }
+}
+
+function handleAnnounce(ordinal: number): void {
+  const item = itemsByOrdinal[ordinal];
+  // Faster than real time the intro is over before a sentence is: stay quiet.
+  if (!item || engine.speed > 1) return;
+  const { text, lang } = announcement(item);
+  synth.say(text, { lang: SPEECH_LANG[lang] });
 }
 
 function handleSpeak(ordinal: number): void {
@@ -73,7 +88,7 @@ function handleAward(ordinal: number): void {
   hud.markAwarded(ordinal, item.placements === 'desierto');
   if (sandbox) {
     // Online: the poller adds board rows only once the API confirms them.
-    sandbox.award(item).catch(err => hud.setSub(`⚠ API: ${err.message}`));
+    sandbox.award(item).catch(err => hud.setSub(`Error de la API: ${err.message}`));
   } else if (item.placements !== 'desierto') {
     for (const p of item.placements) {
       board.addWinner({
@@ -83,7 +98,6 @@ function handleAward(ordinal: number): void {
         item,
       });
     }
-    board.markDone(ordinal);
   }
 }
 
@@ -91,7 +105,7 @@ function handleAward(ordinal: number): void {
 
 const hud = new Hud({
   onPlayPause() {
-    if (!engine.started) { boot(); interpret(E.start(engine)); }
+    if (!engine.started) begin(() => E.start(engine));
     else if (engine.paused) interpret(E.play(engine));
     else interpret(E.pause(engine));
   },
@@ -99,14 +113,12 @@ const hud = new Hud({
     const i = CONFIG.SPEEDS.indexOf(engine.speed as (typeof CONFIG.SPEEDS)[number]);
     E.setSpeed(engine, CONFIG.SPEEDS[(i + 1) % CONFIG.SPEEDS.length] as number);
   },
-  onJump(ordinal: number) { boot(); interpret(E.jumpTo(engine, ordinal)); },
+  onJump(ordinal: number) { begin(() => E.jumpTo(engine, ordinal)); },
   onVolume(v: number) { synth.setVol(v); },
-  onTheme(t) { stageRend.setTheme(t); juryRend.setTheme(t); },
   onStart({ seed }) {
     setupPlan(seed);
     hud.hideSetup();
-    boot();
-    interpret(E.start(engine));
+    begin(() => E.start(engine));
   },
   async onConnect(values) {
     try {
@@ -119,8 +131,7 @@ const hud = new Hud({
         getPosition: () => E.positionState(engine),
       });
       hud.hideSetup();
-      boot();
-      interpret(E.start(engine));
+      begin(() => E.start(engine));
     } catch (err) {
       hud.log(`✘ ${err instanceof Error ? err.message : String(err)}`);
       hud.log('  ¿API corriendo en :3000? ¿CORS_ORIGIN incluye este origen?');
@@ -128,7 +139,21 @@ const hud = new Hud({
   },
 });
 
-function boot() { if (!synth.ready) synth.boot(); }
+// Every way into the show passes through here. The first call must come from
+// a user gesture: it creates the audio context, then holds the show until the
+// first instrument has loaded (or boot() gives up waiting).
+let starting = false;
+async function begin(run: () => E.Effect[]): Promise<void> {
+  if (starting) return;
+  if (!synth.ready) {
+    starting = true;
+    hud.setSub('Llwytho… cargando sonidos');
+    const sampled = await synth.boot();
+    starting = false;
+    if (!sampled) console.warn('bythfod: instrument samples not loaded yet — starting without them');
+  }
+  interpret(run());
+}
 
 // ── Main loop ──────────────────────────────────────────────────────────────
 
@@ -150,10 +175,7 @@ function loop(now: number): void {
   paneJury.classList.toggle('live', jSt.mode === 'speaking' || jSt.mode === 'announcing');
   hud.update(pos, engine);
   if (engine.started) {
-    board.setNow(
-      pos.itemOrdinal == null ? undefined : itemsByOrdinal[pos.itemOrdinal],
-      pos.nextItemOrdinal == null ? undefined : itemsByOrdinal[pos.nextItemOrdinal],
-    );
+    board.setNext(pos.nextItemOrdinal == null ? undefined : itemsByOrdinal[pos.nextItemOrdinal]);
   }
 
   const item = pos.itemOrdinal == null ? undefined : itemsByOrdinal[pos.itemOrdinal];
@@ -172,18 +194,17 @@ function updateSubtitles(pos: ReturnType<typeof E.positionState>, item: ItemPlan
   prevSegKey = key;
   juryRend.setJudge(judgeFor(item.program.kind));
   updateLowerThird(pos, item, seg);
-  const compTag = item.program.kind === 'ceremony' ? '✦ SEREMONI' : `COMP.${item.program.comp}`;
-  hud.setName(`${compTag} — ${item.program.label}`);
+  hud.setName(item.program.kind === 'ceremony' ? item.program.label : `Comp. ${item.program.comp}: ${item.program.label}`);
   const SUBS = {
-    intro: `Cyflwyniad · ${item.entrants.length} participante(s)`,
+    intro: `Cyflwyniad, presentación: ${item.entrants.length} participante(s)`,
     perform: () => {
       const seg = engine.segments[engine.cursor];
-      return `♪ ${item.entrants[seg?.entrantIdx ?? 0]?.displayName ?? ''} — "${item.program.piece ?? ''}"`;
+      return `En escena: ${item.entrants[seg?.entrantIdx ?? 0]?.displayName ?? ''}`;
     },
-    applause: '👏 Cymeradwyaeth · Aplausos 👏',
-    adjudicate: '⚖ El jurado delibera — beirniadaeth',
-    award: '🏆 Gwobrau · Entrega de premios',
-    ceremony: '✦ Seremoni fawr yr Eisteddfod ✦',
+    applause: 'Cymeradwyaeth, aplausos',
+    adjudicate: 'Beirniadaeth: habla el jurado',
+    award: 'Gwobrau, entrega de premios',
+    ceremony: 'Seremoni fawr yr Eisteddfod',
   };
   const sub = pos.segKind == null ? undefined : SUBS[pos.segKind];
   hud.setSub(typeof sub === 'function' ? sub() : sub ?? '');
@@ -202,7 +223,7 @@ function updateLowerThird(
 
   if (pos.segKind === 'ceremony') {
     const poet = item.entrants[0];
-    $('lt-tag').textContent = '✦ SEREMONI · CEREMONIA';
+    $('lt-tag').textContent = 'Seremoni';
     $('lt-name').textContent = poet?.displayName ?? '';
     $('lt-info').textContent = item.program.label;
     return;
@@ -210,13 +231,13 @@ function updateLowerThird(
 
   const entrant = item.entrants[seg?.entrantIdx ?? 0];
   if (!entrant) { $lt.hidden = true; return; }
-  $('lt-tag').textContent = 'EN ESCENA · AR Y LLWYFAN';
+  $('lt-tag').textContent = 'En escena';
   $('lt-name').textContent = entrant.displayName;
   const parts = [];
-  if (item.program.piece) parts.push(`"${item.program.piece}"`);
+  if (item.program.piece) parts.push(`«${item.program.piece}»`);
   if (entrant.members) parts.push(`${entrant.members} integrantes`);
   parts.push(`participante ${(seg?.entrantIdx ?? 0) + 1} de ${item.entrants.length}`);
-  $('lt-info').textContent = parts.join(' · ');
+  $('lt-info').textContent = parts.join(', ');
 }
 
 // While the jury reads the results over a shut stage, the lower third names
@@ -237,7 +258,7 @@ function updateAwardCaption(
   const entrant = pl && item.entrants.find(e => e.key === pl.entrantKey);
   if (!entrant) return;
   $lt.hidden = false;
-  $('lt-tag').textContent = '🏆 GWOBR · PREMIO';
+  $('lt-tag').textContent = 'Gwobr';
   $('lt-name').textContent = entrant.displayName;
   $('lt-info').textContent = E.PLACE_LABELS[place] ?? place;
 }
