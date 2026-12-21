@@ -10,9 +10,9 @@ import type { VoiceName } from './voice.ts';
 export type Note = [string, number];
 
 /** The sampled voices the pieces in music.ts are written for. */
-export type InstrumentName = 'choir_aahs' | 'voice_oohs' | 'violin' | 'trumpet' | 'applause';
+export type InstrumentName = 'choir_aahs' | 'voice_oohs' | 'violin' | 'trumpet' | 'acoustic_guitar_nylon' | 'applause';
 
-const INSTRUMENTS: readonly InstrumentName[] = ['choir_aahs', 'voice_oohs', 'violin', 'trumpet', 'applause'];
+const INSTRUMENTS: readonly InstrumentName[] = ['choir_aahs', 'voice_oohs', 'violin', 'trumpet', 'acoustic_guitar_nylon', 'applause'];
 
 // Pinned: an unversioned URL would follow whatever smplr releases next.
 const SMPLR_URL = 'https://unpkg.com/smplr@1.3.0/dist/index.mjs';
@@ -143,6 +143,32 @@ export class Synth {
       t += dur * spb;
     }
     return t - t0;
+  }
+
+  /**
+   * A bombo: `bar` is one 6/8 bar in eighths, `b` for the drumhead, `r` for
+   * the rim and `.` for a rest, repeated `bars` times. Generated, not sampled.
+   */
+  bombo(bar: string, bars: number, bpm: number): void {
+    if (!this.ready || !this.ac || !this.out) return;
+    const { ac, out } = this;
+    const eighth = 30 / bpm;
+    const t0 = ac.currentTime + 0.05;
+    for (let i = 0; i < bar.length * bars; i++) {
+      const hit = bar[i % bar.length];
+      if (hit !== 'b' && hit !== 'r') continue;
+      const head = hit === 'b';
+      const t = t0 + i * eighth;
+      const osc = ac.createOscillator(), g = ac.createGain();
+      osc.type = head ? 'sine' : 'triangle';
+      osc.frequency.setValueAtTime(head ? 120 : 900, t);
+      osc.frequency.exponentialRampToValueAtTime(head ? 62 : 500, t + (head ? 0.09 : 0.03));
+      g.gain.setValueAtTime(head ? 0.12 : 0.035, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + (head ? 0.32 : 0.05));
+      osc.connect(g); g.connect(out);
+      osc.start(t); osc.stop(t + 0.35);
+      this.nodes.push(osc, g);
+    }
   }
 
   /** Says `text` in made-up speech, replacing whatever was being said. */

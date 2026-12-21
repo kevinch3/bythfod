@@ -4,7 +4,7 @@ import { Synth, samplesFor } from '../src/render/synth.ts';
 import { MUSIC, notesUsed } from '../src/render/music.ts';
 
 // A Synth that is "booted" without a browser: a clock and recording instruments.
-function rig(names = ['choir_aahs', 'voice_oohs', 'violin', 'trumpet']) {
+function rig(names = ['choir_aahs', 'voice_oohs', 'violin', 'trumpet', 'acoustic_guitar_nylon']) {
   const s = new Synth();
   const started = [];
   const stopped = [];
@@ -65,7 +65,7 @@ test('applause falls back to generated noise until the sample has loaded', () =>
 test('silence stops every loaded instrument', () => {
   const { s, stopped } = rig();
   s.silence();
-  assert.deepEqual(stopped.sort(), ['choir_aahs', 'trumpet', 'violin', 'voice_oohs']);
+  assert.deepEqual(stopped.sort(), ['acoustic_guitar_nylon', 'choir_aahs', 'trumpet', 'violin', 'voice_oohs']);
 });
 
 test('every piece plays on a known instrument, with notes smplr can read', () => {
