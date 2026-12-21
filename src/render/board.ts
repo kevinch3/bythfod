@@ -1,5 +1,6 @@
-import type { DayPlan, ItemPlan } from '../core/types.ts';
-// Results board renderer — venue-screen. Re-renders only on change.
+import type { ItemPlan } from '../core/types.ts';
+// Results renderer: the footer's next / last-result lines and the drawer's
+// winners list. Queries the whole page; re-renders only on change.
 const PLACE_TAG = { 1: '1af', 2: '2il', 3: '3ydd', mencion: 'Mención' };
 
 /** A confirmed result, as the poller reads it back from the API. */
@@ -11,7 +12,7 @@ export interface WinnerRow {
 }
 
 export class BoardRend {
-  /** Scoped query. Every id below is present in index.html. */
+  /** Every id below is present in index.html. */
   private readonly $: (sel: string) => HTMLElement;
   private _nowKey: string;
 
@@ -23,30 +24,19 @@ export class BoardRend {
   setHeader(text: string): void { this.$('#b-header').textContent = text; }
   setStatus(text: string): void { this.$('#b-status').textContent = text; }
 
-  buildOrder(plan: DayPlan): void {
-    const items = plan.sessions.flatMap(s => s.items).sort((a, b) => a.rank - b.rank);
-    this.$('#b-order').innerHTML = items.map(i =>
-      `<div class="b-row" data-ord="${i.ordinal}">${i.program.kind === 'ceremony' ? '✦' : `C.${i.program.comp}`} ${i.program.label}</div>`
-    ).join('');
+  /** A new day: forget the previous run's results. */
+  reset(): void {
     this.$('#b-winner-rows').innerHTML = '';
+    this.$('#b-last').textContent = 'todavía ninguno';
   }
 
-  setNow(nowItem: ItemPlan | undefined, nextItem: ItemPlan | undefined): void {
-    const key = `${nowItem?.ordinal}:${nextItem?.ordinal}`;
+  setNext(nextItem: ItemPlan | undefined): void {
+    const key = String(nextItem?.ordinal);
     if (key === this._nowKey) return;
     this._nowKey = key;
-    const label = (i: ItemPlan | undefined) => i ? `${i.program.kind === 'ceremony' ? '✦' : 'C.' + i.program.comp} ${i.program.label}` : '—';
-    this.$('#b-now-text').textContent = label(nowItem);
-    this.$('#b-next-text').textContent = label(nextItem);
-    this.$('#b-order').querySelectorAll('.b-row.now').forEach(el => el.classList.remove('now'));
-    if (nowItem) {
-      const row = this.$(`#b-order [data-ord="${nowItem.ordinal}"]`);
-      if (row) { row.classList.add('now'); row.scrollIntoView({ block: 'nearest' }); }
-    }
-  }
-
-  markDone(ordinal: number): void {
-    this.$(`#b-order [data-ord="${ordinal}"]`)?.classList.add('done');
+    this.$('#b-next-text').textContent = nextItem
+      ? `${nextItem.program.kind === 'ceremony' ? '' : `Comp. ${nextItem.program.comp}: `}${nextItem.program.label}`
+      : 'fin del programa';
   }
 
   addWinner({ workId, placement, displayName, item }: WinnerRow): void {
@@ -56,8 +46,15 @@ export class BoardRend {
     el.id = id;
     el.className = `b-winner p${placement}`;
     const tag = PLACE_TAG[placement as keyof typeof PLACE_TAG] ?? placement ?? '·';
-    const comp = item.program.kind === 'ceremony' ? '✦' : `C.${item.program.comp}`;
-    el.innerHTML = `<span class="place">${tag}</span> ${displayName} <span style="opacity:.6">· ${comp}</span>`;
+    const comp = item.program.kind === 'ceremony' ? item.program.label : `Comp. ${item.program.comp}: ${item.program.label}`;
+    el.innerHTML = `<span class="place"></span><span><span class="who"></span><span class="comp"></span></span>`;
+    (el.querySelector('.place') as HTMLElement).textContent = tag;
+    (el.querySelector('.who') as HTMLElement).textContent = displayName;
+    (el.querySelector('.comp') as HTMLElement).textContent = comp;
+    const last = this.$('#b-last');
+    last.innerHTML = `<span class="place"></span> `;
+    (last.firstChild as HTMLElement).textContent = tag;
+    last.append(displayName);
     const rows = this.$('#b-winner-rows');
     rows.prepend(el);
   }

@@ -1,9 +1,12 @@
 <!DOCTYPE html>
-<html lang="cy">
+<html lang="es">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bythfod via Eistedglobal — Eisteddfod Day Sim</title>
+<title>Eisteddfod Bythfod — en vivo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="css/layout.css">
 <link rel="stylesheet" href="css/stage.css">
 <link rel="stylesheet" href="css/jury.css">
@@ -11,88 +14,78 @@
 </head>
 <body>
 <div id="viewport">
-  <div id="panes">
-    <section id="pane-stage" class="pane">
-      <div id="lower-third" hidden>
-        <div id="lt-tag">EN ESCENA · AR Y LLWYFAN</div>
+  <section id="pane-stage" aria-label="Escenario">
+    <div id="stage">
+      <div class="layer" id="l-bg"></div>
+      <div class="layer" id="l-floor"></div>
+      <div class="layer" id="l-risers"></div>
+      <div class="layer" id="l-performers"></div>
+      <div class="layer" id="l-curtains"></div>
+      <div class="layer" id="l-spots"></div>
+      <div class="layer" id="l-audience"></div>
+      <div class="layer" id="l-sparkles"></div>
+      <div class="layer" id="l-overlay"></div>
+      <div class="layer" id="l-banner" hidden></div>
+    </div>
+
+    <div id="bug">
+      <span id="live-chip"><span class="dot"></span>Yn fyw</span>
+      <span id="b-header">Eisteddfod Bythfod</span>
+      <span id="b-status">sin conexión, modo offline</span>
+    </div>
+
+    <section id="pane-jury" aria-label="Cámara del jurado">
+      <div id="jury" class="jury mode-off"></div>
+    </section>
+
+    <div id="lower-third" hidden>
+      <div id="lt-tag">En escena</div>
+      <div id="lt-body">
         <div id="lt-name"></div>
         <div id="lt-info"></div>
       </div>
-      <div class="pane-fit">
-        <div id="stage" data-theme="nes">
-          <div class="layer" id="l-bg"></div>
-          <div class="layer" id="l-floor"></div>
-          <div class="layer" id="l-risers">
-            <div class="riser back"></div>
-            <div class="riser mid"></div>
-            <div class="riser front"></div>
-          </div>
-          <div class="layer" id="l-curtains">
-            <div class="curtain left"></div>
-            <div class="curtain right"></div>
-            <div class="valance"></div>
-          </div>
-          <div class="layer" id="l-performers"></div>
-          <div class="layer" id="l-spots"></div>
-          <div class="layer" id="l-audience"></div>
-          <div class="layer" id="l-overlay"></div>
-          <div class="layer" id="l-banner" hidden></div>
-          <div class="layer" id="l-sparkles"></div>
-        </div>
+    </div>
+  </section>
+
+  <footer id="hud">
+    <div id="hud-now">
+      <div id="subtitle">Croeso. Elegí una seed y empezá la función.</div>
+      <div id="actName">Eisteddfod Bythfod</div>
+    </div>
+    <div id="board">
+      <div class="b-line"><span class="b-tag">Sigue</span><span id="b-next-text">—</span></div>
+      <div class="b-line"><span class="b-tag">Último resultado</span><span id="b-last">todavía ninguno</span></div>
+    </div>
+    <div id="row2">
+      <button id="bPlay" class="primary">Comenzar</button>
+      <button id="bSpeed">×1</button>
+      <button id="bProgram">Programa</button>
+      <button id="bVol">Sonido</button>
+    </div>
+  </footer>
+
+  <aside id="drawer" hidden aria-label="Programa y resultados">
+    <div id="drawer-title">Rhaglen y dydd, programa del día</div>
+    <div id="progList"></div>
+    <div id="b-winners">
+      <div class="b-sub">Enillwyr, ganadores</div>
+      <div id="b-winner-rows"></div>
+    </div>
+  </aside>
+
+  <div id="setup-overlay">
+    <div id="setup-box">
+      <h1>Bythfod <span>via eistedglobal</span></h1>
+      <p>Simulación de un Programa del Día ficticio — Eisteddfod Bythfod, Porth Awel</p>
+      <label>Seed <input id="inSeed" type="number" value="42"></label>
+      <label>Usuario API <input id="inUser" type="text" placeholder="usuario del seed"></label>
+      <label>Contraseña <input id="inPass" type="password" placeholder="contraseña del seed"></label>
+      <div id="setup-btns">
+        <button id="bConnect">Conectar y preparar</button>
+        <button id="bStartOffline" class="primary">Comenzar (sin conexión)</button>
       </div>
-    </section>
-    <div id="right-col">
-      <section id="pane-jury" class="pane">
-        <div class="pane-fit"><div id="jury" class="jury mode-off"></div></div>
-      </section>
-      <section id="pane-board" class="pane">
-        <div id="board">
-          <div id="b-header">EISTEDDFOD BYTHFOD · SIMULACIÓN</div>
-          <div id="b-now"><span class="b-tag">NAWR</span><span id="b-now-text">—</span></div>
-          <div id="b-next"><span class="b-tag">NESAF</span><span id="b-next-text">—</span></div>
-          <div id="b-body">
-            <div id="b-order"></div>
-            <div id="b-winners"><div class="b-sub">ENILLWYR · GANADORES</div><div id="b-winner-rows"></div></div>
-          </div>
-          <div id="b-status">sin conexión — modo offline</div>
-        </div>
-      </section>
+      <pre id="setupLog"></pre>
     </div>
-  </div>
-</div>
-
-<div id="hud">
-  <div id="actName">♪ ♪ EISTEDDFOD BYTHFOD · SIMULACIÓN ♪ ♪</div>
-  <div id="subtitle">Croeso — configurá la función y pulsá Comenzar</div>
-  <div id="row2">
-    <button id="bPlay">▶ COMENZAR</button>
-    <button id="bSpeed">⏩ ×1</button>
-    <button id="bProgram">📋 PROGRAMA</button>
-    <button id="bVol">🔊 SONIDO</button>
-    <select id="bTheme">
-      <option value="nes">🎮 NES</option>
-      <option value="cyberpunk">⚡ Cyberpunk</option>
-    </select>
-  </div>
-</div>
-
-<div id="drawer" hidden>
-  <div id="drawer-title">RHAGLEN Y DYDD · PROGRAMA DEL DÍA</div>
-  <div id="progList"></div>
-</div>
-
-<div id="setup-overlay">
-  <div id="setup-box">
-    <h1>Bythfod <span>via eistedglobal</span></h1>
-    <p>Simulación de un Programa del Día ficticio — Eisteddfod Bythfod, Porth Awel</p>
-    <label>Seed <input id="inSeed" type="number" value="42"></label>
-    <label>Usuario API <input id="inUser" type="text" placeholder="usuario del seed"></label>
-    <label>Contraseña <input id="inPass" type="password" placeholder="contraseña del seed"></label>
-    <div id="setup-btns">
-      <button id="bConnect">🔌 CONECTAR Y PREPARAR</button>
-      <button id="bStartOffline">▶ COMENZAR (sin conexión)</button>
-    </div>
-    <pre id="setupLog"></pre>
   </div>
 </div>
 

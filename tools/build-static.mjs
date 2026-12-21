@@ -36,11 +36,11 @@ const end = html.indexOf('</div>', html.lastIndexOf('<pre id="setupLog">'));
 if (start === -1 || end === -1) throw new Error('setup-box markers not found in index.html');
 
 const box = `<div id="setup-box">
-    <h1>EISTEDDFOD BYTHFOD</h1>
-    <p class="setup-tag">Porth Awel · simulación de un programa ficticio</p>
+    <h1>Eisteddfod Bythfod</h1>
+    <p class="setup-tag">Porth Awel. Simulación de un programa ficticio.</p>
     <label>Seed <input id="inSeed" type="number" value="42"></label>
     <div id="setup-btns">
-      <button id="bStartOffline">▶ COMENZAR</button>
+      <button id="bStartOffline" class="primary">Comenzar</button>
     </div>
   `;
 html = html.slice(0, start) + box + html.slice(end);

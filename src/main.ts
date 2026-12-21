@@ -25,7 +25,7 @@ const synth = new Synth();
 const $ = (id: string): HTMLElement => document.getElementById(id) as HTMLElement;
 const stageRend = new StageRend($('stage'));
 const juryRend = new JuryRend($('jury'));
-const board = new BoardRend($('board'));
+const board = new BoardRend(document.body);
 const feedbackGen = new TemplateFeedbackGenerator();
 const paneJury = $('pane-jury');
 
@@ -40,8 +40,8 @@ function setupPlan(seed: number): DayPlan {
   itemsByOrdinal = Object.fromEntries(plan.sessions.flatMap(s => s.items).map(i => [i.ordinal, i]));
   engine = E.createEngine(buildTimeline(plan), { itemsByOrdinal });
   hud.buildProgram(plan);
-  board.setHeader(`${PROGRAM.festival.toUpperCase()} · ${CONFIG.SIM_YEAR} · SIMULACIÓN · seed ${seed}`);
-  board.buildOrder(plan);
+  board.setHeader(`${PROGRAM.festival} ${CONFIG.SIM_YEAR}, simulación (seed ${seed})`);
+  board.reset();
   return plan;
 }
 
@@ -88,7 +88,7 @@ function handleAward(ordinal: number): void {
   hud.markAwarded(ordinal, item.placements === 'desierto');
   if (sandbox) {
     // Online: the poller adds board rows only once the API confirms them.
-    sandbox.award(item).catch(err => hud.setSub(`⚠ API: ${err.message}`));
+    sandbox.award(item).catch(err => hud.setSub(`Error de la API: ${err.message}`));
   } else if (item.placements !== 'desierto') {
     for (const p of item.placements) {
       board.addWinner({
@@ -98,7 +98,6 @@ function handleAward(ordinal: number): void {
         item,
       });
     }
-    board.markDone(ordinal);
   }
 }
 
@@ -116,7 +115,6 @@ const hud = new Hud({
   },
   onJump(ordinal: number) { begin(() => E.jumpTo(engine, ordinal)); },
   onVolume(v: number) { synth.setVol(v); },
-  onTheme(t) { stageRend.setTheme(t); juryRend.setTheme(t); },
   onStart({ seed }) {
     setupPlan(seed);
     hud.hideSetup();
@@ -177,10 +175,7 @@ function loop(now: number): void {
   paneJury.classList.toggle('live', jSt.mode === 'speaking' || jSt.mode === 'announcing');
   hud.update(pos, engine);
   if (engine.started) {
-    board.setNow(
-      pos.itemOrdinal == null ? undefined : itemsByOrdinal[pos.itemOrdinal],
-      pos.nextItemOrdinal == null ? undefined : itemsByOrdinal[pos.nextItemOrdinal],
-    );
+    board.setNext(pos.nextItemOrdinal == null ? undefined : itemsByOrdinal[pos.nextItemOrdinal]);
   }
 
   const item = pos.itemOrdinal == null ? undefined : itemsByOrdinal[pos.itemOrdinal];
@@ -199,18 +194,17 @@ function updateSubtitles(pos: ReturnType<typeof E.positionState>, item: ItemPlan
   prevSegKey = key;
   juryRend.setJudge(judgeFor(item.program.kind));
   updateLowerThird(pos, item, seg);
-  const compTag = item.program.kind === 'ceremony' ? '✦ SEREMONI' : `COMP.${item.program.comp}`;
-  hud.setName(`${compTag} — ${item.program.label}`);
+  hud.setName(item.program.kind === 'ceremony' ? item.program.label : `Comp. ${item.program.comp}: ${item.program.label}`);
   const SUBS = {
-    intro: `Cyflwyniad · ${item.entrants.length} participante(s)`,
+    intro: `Cyflwyniad, presentación: ${item.entrants.length} participante(s)`,
     perform: () => {
       const seg = engine.segments[engine.cursor];
-      return `♪ ${item.entrants[seg?.entrantIdx ?? 0]?.displayName ?? ''} — "${item.program.piece ?? ''}"`;
+      return `En escena: ${item.entrants[seg?.entrantIdx ?? 0]?.displayName ?? ''}`;
     },
-    applause: '👏 Cymeradwyaeth · Aplausos 👏',
-    adjudicate: '⚖ El jurado delibera — beirniadaeth',
-    award: '🏆 Gwobrau · Entrega de premios',
-    ceremony: '✦ Seremoni fawr yr Eisteddfod ✦',
+    applause: 'Cymeradwyaeth, aplausos',
+    adjudicate: 'Beirniadaeth: habla el jurado',
+    award: 'Gwobrau, entrega de premios',
+    ceremony: 'Seremoni fawr yr Eisteddfod',
   };
   const sub = pos.segKind == null ? undefined : SUBS[pos.segKind];
   hud.setSub(typeof sub === 'function' ? sub() : sub ?? '');
@@ -229,7 +223,7 @@ function updateLowerThird(
 
   if (pos.segKind === 'ceremony') {
     const poet = item.entrants[0];
-    $('lt-tag').textContent = '✦ SEREMONI · CEREMONIA';
+    $('lt-tag').textContent = 'Seremoni';
     $('lt-name').textContent = poet?.displayName ?? '';
     $('lt-info').textContent = item.program.label;
     return;
@@ -237,13 +231,13 @@ function updateLowerThird(
 
   const entrant = item.entrants[seg?.entrantIdx ?? 0];
   if (!entrant) { $lt.hidden = true; return; }
-  $('lt-tag').textContent = 'EN ESCENA · AR Y LLWYFAN';
+  $('lt-tag').textContent = 'En escena';
   $('lt-name').textContent = entrant.displayName;
   const parts = [];
-  if (item.program.piece) parts.push(`"${item.program.piece}"`);
+  if (item.program.piece) parts.push(`«${item.program.piece}»`);
   if (entrant.members) parts.push(`${entrant.members} integrantes`);
   parts.push(`participante ${(seg?.entrantIdx ?? 0) + 1} de ${item.entrants.length}`);
-  $('lt-info').textContent = parts.join(' · ');
+  $('lt-info').textContent = parts.join(', ');
 }
 
 // While the jury reads the results over a shut stage, the lower third names
@@ -264,7 +258,7 @@ function updateAwardCaption(
   const entrant = pl && item.entrants.find(e => e.key === pl.entrantKey);
   if (!entrant) return;
   $lt.hidden = false;
-  $('lt-tag').textContent = '🏆 GWOBR · PREMIO';
+  $('lt-tag').textContent = 'Gwobr';
   $('lt-name').textContent = entrant.displayName;
   $('lt-info').textContent = E.PLACE_LABELS[place] ?? place;
 }

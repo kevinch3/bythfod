@@ -1,7 +1,7 @@
 import type { DayPlan } from '../core/types.ts';
 import type { EngineState, positionState } from '../core/engine.ts';
 import { MASTER_VOLUME } from './synth.ts';
-// HUD: transport controls, program drawer, setup overlay, pane scaling.
+// HUD: transport controls, program drawer, setup overlay, frame scaling.
 // Pure DOM glue — all decisions live in main.js via the handlers object.
 /** Everything the HUD can ask the app to do. */
 export interface HudHandlers {
@@ -9,7 +9,6 @@ export interface HudHandlers {
   onSpeed(): void;
   onJump(ordinal: number): void;
   onVolume(v: number): void;
-  onTheme(t: string): void;
   onStart(values: SetupValues): void;
   onConnect(values: SetupValues): void;
 }
@@ -40,8 +39,6 @@ export class Hud {
     $('bPlay').onclick = () => this.h.onPlayPause();
     $('bSpeed').onclick = () => this.h.onSpeed();
     $('bProgram').onclick = () => this.toggleDrawer();
-    ($('bTheme') as HTMLSelectElement).onchange = e =>
-      this.h.onTheme((e.target as HTMLSelectElement).value);
     // The static build ships without the API panel, so these may not exist.
     const connect = $opt('bConnect');
     if (connect) connect.onclick = () => this.h.onConnect(this.setupValues());
@@ -50,7 +47,7 @@ export class Hud {
     this._soundOn = true;
     $('bVol').onclick = () => {
       this._soundOn = !this._soundOn;
-      $('bVol').textContent = this._soundOn ? '🔊 SONIDO' : '🔇 SILENCIO';
+      $('bVol').textContent = this._soundOn ? 'Sonido' : 'Silencio';
       this.h.onVolume(this._soundOn ? MASTER_VOLUME : 0);
     };
 
@@ -86,7 +83,7 @@ export class Hud {
     drawer.innerHTML = plan.sessions.map(s =>
       `<div class="prog-session">${s.label}</div>` +
       s.items.map(item => {
-        const tag = item.program.kind === 'ceremony' ? '✦' : `C.${item.program.comp}`;
+        const tag = item.program.kind === 'ceremony' ? '' : String(item.program.comp);
         return `<div class="prog-item" data-ord="${item.ordinal}">` +
           `<span class="prog-state"></span><span class="prog-tag">${tag}</span> ${item.program.label}</div>`;
       }).join('')
@@ -100,13 +97,13 @@ export class Hud {
 
   markAwarded(ordinal: number, desierto = false): void {
     const el = this.$('progList').querySelector(`[data-ord="${ordinal}"] .prog-state`);
-    if (el) { el.textContent = desierto ? '∅' : '🏆'; el.classList.add('done'); }
+    if (el) { el.textContent = desierto ? '–' : '✓'; el.classList.add('done'); }
   }
 
   update(pos: ReturnType<typeof positionState>, engineSt: EngineState): void {
-    this.$('bPlay').textContent = !engineSt.started ? '▶ COMENZAR'
-      : engineSt.paused ? '▶ SEGUIR' : '⏸ PAUSA';
-    this.$('bSpeed').textContent = `⏩ ×${engineSt.speed}`;
+    this.$('bPlay').textContent = !engineSt.started ? 'Comenzar'
+      : engineSt.paused ? 'Seguir' : 'Pausa';
+    this.$('bSpeed').textContent = `×${engineSt.speed}`;
     if (pos.itemOrdinal !== this._prevOrd) {
       this._prevOrd = pos.itemOrdinal;
       this.$('progList').querySelectorAll('.prog-item.now').forEach(el => el.classList.remove('now'));
@@ -119,7 +116,8 @@ export class Hud {
   setSub(t: string): void { this.$('subtitle').textContent = t; }
 
   fit(): void {
-    const scale = Math.min(1, (innerWidth - 24) / 1170, (innerHeight - 130) / 676);
+    // The frame is designed at 1440×900; fill the window, up to 1.5×.
+    const scale = Math.min(1.5, innerWidth / 1440, innerHeight / 900);
     this.$('viewport').style.setProperty('--app-scale', scale.toFixed(3));
   }
 }

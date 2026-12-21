@@ -81,7 +81,6 @@ export function startPolling({ sandbox, config, plan, board, getPosition }: {
             item,
           });
         }
-        if (works.length) board.markDone(ordinal);
       }
       errorCount = 0;
       board.setStatus(`en vivo · ${new Date().toLocaleTimeString()} · sondeo ${Math.round(delayOrFallback({ active, errorCount }, config) / 1000)}s`);

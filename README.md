@@ -7,17 +7,17 @@ programas reales de los eisteddfodau patagónicos, sin usar sus datos), jurado
 con devoluciones, premios — todo escrito en vivo en la base de
 [eistedglobal](../web/revamps/eistedglobal-revamp) (edición sandbox **2099**).
 
-Tres paneles:
+Tres piezas:
 
-1. **Escenario** — el renderer NES de la demo previa de este repo (preservada
-   en el commit `06c9095`), ahora vendorizado como módulos ES en `js/render/`
-   (`stage` · `synth` · `music`). La imagen sigue siendo NES; el sonido ya no
-   (ver [Audio](#audio)).
-2. **Jury cam** — primer plano oscuro del beirniad en su mesa (mic, papeles,
-   botella), activo durante la deliberación y el anuncio de premios.
-3. **Tablero de resultados** — pantalla de sala que lee la API: orden del día,
-   NAWR/NESAF y ganadores *confirmados por la base de datos* (el POST del premio
-   viaja a SQLite y vuelve por polling ≤3 s).
+1. **Escenario** — la sala como una transmisión en vivo: el escenario ocupa
+   toda la pantalla (escenografía y figuras en SVG, `render/stage.ts`), con un
+   zócalo que nombra a quien está en escena. La demo NES original sigue en el
+   commit `06c9095`; el sonido también dejó el chiptune (ver [Audio](#audio)).
+2. **Jury cam** — recuadro del beirniad en su mesa, arriba a la derecha; se
+   agranda durante la deliberación y el anuncio de premios.
+3. **Resultados** — la barra inferior muestra qué sigue y el último resultado;
+   PROGRAMA abre el orden del día y los ganadores *confirmados por la base de
+   datos* (el POST del premio viaja a SQLite y vuelve por polling ≤3 s).
 
 ## Correr
 
@@ -47,7 +47,7 @@ ahora apunta al API local (`http://localhost:3000/api`) en vez del productivo �
 revertir esa línea si querés que `ng serve` vuelva a pegarle al servidor real.
 
 Controles: `Espacio` o PAUSA/SEGUIR · velocidad ×0.5–×4 · PROGRAMA abre el
-listado (click en un ítem = saltar a él) · SONIDO on/off · selector de tema.
+listado (click en un ítem = saltar a él) · SONIDO on/off.
 
 ## Sin backend: el mock
 
