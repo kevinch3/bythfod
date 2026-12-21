@@ -32,7 +32,7 @@ export interface ProgramItem {
   comp?: number;
   piece?: string;
   author?: string;
-  /** Own-choice competitions: songs the entrants may bring, as keys of SONGS in render/music.ts. */
+  /** Pieces the entrants bring instead of a stock one, as keys of SONGS in render/music.ts. */
   songs?: string[];
   /** Ceremonies only: they are pinned to a printed slot and a clock time. */
   ceremony?: string;

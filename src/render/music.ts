@@ -1,6 +1,7 @@
 import { Synth } from './synth.ts';
 import type { InstrumentName, Note } from './synth.ts';
 import { FOLK_SONGS } from './folk.ts';
+import { FOLKLORE } from './folklore.ts';
 import { HYMNS, singTune } from './hymns.ts';
 import type { LanguageCode } from '../core/types.ts';
 // The note data comes from the original chiptune demo (except the anthems, hymns and Welsh songs); each
@@ -21,6 +22,7 @@ export const SPEECH_LANG: Record<LanguageCode, string> = { cy: 'cy-GB', es: 'es-
  *  `lang` is the item's language: only the spoken pieces use it. */
 export const MUSIC: Record<string, (s: Synth, lang?: LanguageCode) => void> = {
   ...Object.fromEntries(Object.entries({ ...HYMNS, ...FOLK_SONGS }).map(([key, tune]) => [key, (s: Synth) => singTune(s, tune)])),
+  ...Object.fromEntries(Object.entries(FOLKLORE).map(([key, piece]) => [key, (s: Synth) => piece.play(s, piece)])),
   choir(s: Synth): void {
     const bpm=78;
     s.track([
@@ -429,12 +431,12 @@ export const MUSIC: Record<string, (s: Synth, lang?: LanguageCode) => void> = {
 };
 
 // Program kind → pool of MUSIC piece keys (picked per entrant via seeded rng).
-/** Songs and hymns an entrant can bring to an own-choice competition. */
+/** Titles of the songs, hymns and dances a competition can name in its `songs`. */
 export const SONGS: Record<string, string> = {
   arHydYNos: 'Ar Hyd y Nos',
   suoGan: 'Suo Gân',
   calonLan: 'Calon Lân',
-  ...Object.fromEntries(Object.entries({ ...HYMNS, ...FOLK_SONGS }).map(([key, { title }]) => [key, title])),
+  ...Object.fromEntries(Object.entries({ ...HYMNS, ...FOLK_SONGS, ...FOLKLORE }).map(([key, { title }]) => [key, title])),
 };
 
 export const MUSIC_BY_KIND = {

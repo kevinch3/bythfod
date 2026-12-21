@@ -121,12 +121,16 @@ pone el navegador.
 
 - **Instrumentos** — [`smplr`](https://github.com/danigb/smplr) (fijado en
   `1.3.0`, cargado con `import()` desde unpkg) reproduce muestras General MIDI:
-  `trumpet`, `choir_aahs`, `voice_oohs`, `violin` y `applause`, ~3 MB cada una.
+  `trumpet`, `choir_aahs`, `voice_oohs`, `violin`,
+  `acoustic_guitar_nylon` y `applause`, ~3 MB cada una.
   Se decodifica solo una nota de cada tres, y solo del registro que se usa
   (`samplesFor`): completas ocupaban unos 500 MB y los teléfonos cerraban la
   página. Las piezas
   de `render/music.ts` conservan las notas originales (`[nota, tiempos]`) y
   solo eligen instrumento y velocidad (0–127).
+- **Folklore argentino** — la "Chacarera del puerto" y la zamba "Ciudad de sal"
+  son piezas originales de este proyecto (`render/folklore.ts`), con un bombo
+  sintetizado.
 - **Voces** — habla inventada, generada en el momento. `core/babble.ts` saca
   las sílabas del texto y `render/voice.ts` las hace sonar (un zumbido con las
   resonancias de cada vocal, y ruido para las consonantes). Presentadores,

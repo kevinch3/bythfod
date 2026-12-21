@@ -148,7 +148,7 @@ test('each anthem fits its segment, and the voices of anthems and songs end toge
       const total = seq.reduce((sum, [, d]) => sum + d, 0);
       beats.push(total);
       seconds = total * 60 / bpm;
-    } });
+    }, bombo(bar, bars) { beats.push(bar.length * bars / 2); } });
     assert.equal(new Set(beats).size, 1, `${piece}: ${beats}`);
     return seconds;
   };
