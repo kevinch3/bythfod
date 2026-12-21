@@ -12,7 +12,8 @@ import { makeRng } from './core/rng.ts';
 import * as E from './core/engine.ts';
 import { TemplateFeedbackGenerator, generateWithTimeout } from './core/feedback.ts';
 import { Synth } from './render/synth.ts';
-import { MUSIC } from './render/music.ts';
+import { MUSIC, SPEECH_LANG } from './render/music.ts';
+import { announcement } from './core/announce.ts';
 import { StageRend } from './render/stage.ts';
 import { JuryRend, judgeFor } from './render/jury.ts';
 import { BoardRend } from './render/board.ts';
@@ -49,14 +50,28 @@ function setupPlan(seed: number): DayPlan {
 function interpret(effects: E.Effect[]): void {
   for (const fx of effects) {
     switch (fx.type) {
-      case 'music': if (fx.piece) MUSIC[fx.piece]?.(synth); break;
+      case 'music': {
+        // Effects are interpreted as the engine enters a segment, so the cursor
+        // is on the item being performed.
+        const item = itemsByOrdinal[engine.segments[engine.cursor]?.itemOrdinal ?? -1];
+        if (fx.piece) MUSIC[fx.piece]?.(synth, item?.program.language);
+        break;
+      }
       case 'silence': synth.silence(); break;
-      case 'noise': synth.noise(5.5, 0.15); break;
-      case 'fanfare': setTimeout(() => { if (synth.ready) MUSIC.fanfare(synth); }, 500); break;
+      case 'noise': synth.applause(5.5); break;
+      case 'announce': handleAnnounce(fx.itemOrdinal); break;
       case 'speak': handleSpeak(fx.itemOrdinal); break;
       case 'award': handleAward(fx.itemOrdinal); break;
     }
   }
+}
+
+function handleAnnounce(ordinal: number): void {
+  const item = itemsByOrdinal[ordinal];
+  // Faster than real time the intro is over before a sentence is: stay quiet.
+  if (!item || engine.speed > 1) return;
+  const { text, lang } = announcement(item);
+  synth.say(text, { lang: SPEECH_LANG[lang] });
 }
 
 function handleSpeak(ordinal: number): void {
@@ -91,7 +106,7 @@ function handleAward(ordinal: number): void {
 
 const hud = new Hud({
   onPlayPause() {
-    if (!engine.started) { boot(); interpret(E.start(engine)); }
+    if (!engine.started) begin(() => E.start(engine));
     else if (engine.paused) interpret(E.play(engine));
     else interpret(E.pause(engine));
   },
@@ -99,14 +114,13 @@ const hud = new Hud({
     const i = CONFIG.SPEEDS.indexOf(engine.speed as (typeof CONFIG.SPEEDS)[number]);
     E.setSpeed(engine, CONFIG.SPEEDS[(i + 1) % CONFIG.SPEEDS.length] as number);
   },
-  onJump(ordinal: number) { boot(); interpret(E.jumpTo(engine, ordinal)); },
+  onJump(ordinal: number) { begin(() => E.jumpTo(engine, ordinal)); },
   onVolume(v: number) { synth.setVol(v); },
   onTheme(t) { stageRend.setTheme(t); juryRend.setTheme(t); },
   onStart({ seed }) {
     setupPlan(seed);
     hud.hideSetup();
-    boot();
-    interpret(E.start(engine));
+    begin(() => E.start(engine));
   },
   async onConnect(values) {
     try {
@@ -119,8 +133,7 @@ const hud = new Hud({
         getPosition: () => E.positionState(engine),
       });
       hud.hideSetup();
-      boot();
-      interpret(E.start(engine));
+      begin(() => E.start(engine));
     } catch (err) {
       hud.log(`✘ ${err instanceof Error ? err.message : String(err)}`);
       hud.log('  ¿API corriendo en :3000? ¿CORS_ORIGIN incluye este origen?');
@@ -128,7 +141,21 @@ const hud = new Hud({
   },
 });
 
-function boot() { if (!synth.ready) synth.boot(); }
+// Every way into the show passes through here. The first call must come from
+// a user gesture: it creates the audio context, then holds the show until the
+// first instrument has loaded (or boot() gives up waiting).
+let starting = false;
+async function begin(run: () => E.Effect[]): Promise<void> {
+  if (starting) return;
+  if (!synth.ready) {
+    starting = true;
+    hud.setSub('Llwytho… cargando sonidos');
+    const sampled = await synth.boot();
+    starting = false;
+    if (!sampled) console.warn('bythfod: instrument samples not loaded yet — starting without them');
+  }
+  interpret(run());
+}
 
 // ── Main loop ──────────────────────────────────────────────────────────────
 

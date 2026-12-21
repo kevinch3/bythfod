@@ -1,5 +1,6 @@
 import type { DayPlan } from '../core/types.ts';
 import type { EngineState, positionState } from '../core/engine.ts';
+import { MASTER_VOLUME } from './synth.ts';
 // HUD: transport controls, program drawer, setup overlay, pane scaling.
 // Pure DOM glue — all decisions live in main.js via the handlers object.
 /** Everything the HUD can ask the app to do. */
@@ -50,7 +51,7 @@ export class Hud {
     $('bVol').onclick = () => {
       this._soundOn = !this._soundOn;
       $('bVol').textContent = this._soundOn ? '🔊 SONIDO' : '🔇 SILENCIO';
-      this.h.onVolume(this._soundOn ? 0.22 : 0);
+      this.h.onVolume(this._soundOn ? MASTER_VOLUME : 0);
     };
 
     document.addEventListener('keydown', e => {

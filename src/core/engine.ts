@@ -3,8 +3,8 @@ import type { Segment } from './timeline.ts';
 // Show engine: steps a Segment[] with bythfod's rhythm (fades wrap ITEMS, not
 // segments). Pure module — no DOM/audio/network. step() mutates the state
 // object and returns effects (data) for main.js to interpret:
-//   {type:'music', piece} {type:'silence'} {type:'noise'} {type:'fanfare'}
-//   {type:'award', itemOrdinal} {type:'speak', itemOrdinal}
+//   {type:'music', piece} {type:'silence'} {type:'noise'}
+//   {type:'award', itemOrdinal} {type:'speak', itemOrdinal} {type:'announce', itemOrdinal}
 const FADE_IN = 1.4, FADE_IN_VISUAL = 1.1, FADE_OUT = 1.1, FADE_OUT_VISUAL = 0.9;
 
 /** A data effect: the engine describes what should happen, main.ts does it. */
@@ -12,7 +12,8 @@ export type Effect =
   | { type: 'music'; piece: string | undefined }
   | { type: 'silence' }
   | { type: 'noise' }
-  | { type: 'fanfare' }
+  /** The announcer introduces this item aloud. */
+  | { type: 'announce'; itemOrdinal: number }
   /** Record this item's results — main.ts calls sandbox.award(). */
   | { type: 'award'; itemOrdinal: number }
   /** Ask for jury lines for this item; they arrive via setJuryLines(). */
@@ -66,7 +67,7 @@ function enterSegment(st: EngineState): Effect[] {
   st.lines = []; st.lineIdx = 0; st.lineClock = 0;
   const s = seg(st);
   switch (s.kind) {
-    case 'intro': return [{ type: 'silence' }];
+    case 'intro': return [{ type: 'silence' }, { type: 'announce', itemOrdinal: s.itemOrdinal }];
     case 'perform': return [{ type: 'music', piece: s.music }];
     case 'applause': return [{ type: 'silence' }, { type: 'noise' }];
     case 'adjudicate': return [{ type: 'silence' }, { type: 'speak', itemOrdinal: s.itemOrdinal }];
@@ -95,7 +96,7 @@ function awardLines(item: ItemPlan): string[] {
 export function start(st: EngineState): Effect[] {
   st.started = true; st.phase = 'fade-in'; st.cursor = 0;
   st.timer = 0; st.overlay = 1;
-  return [{ type: 'fanfare' }];
+  return [];
 }
 
 export function pause(st: EngineState): Effect[] { st.paused = true; return [{ type: 'silence' }]; }
@@ -137,7 +138,7 @@ export function step(st: EngineState, dtReal: number): Effect[] {
         return [{ type: 'silence' }];
       }
       st.cursor += 1; st.phase = 'fade-in'; st.timer = 0; st.overlay = 1;
-      return [{ type: 'fanfare' }];
+      return [];
     }
     return [];
   }
@@ -182,7 +183,7 @@ export function jumpTo(st: EngineState, ordinal: number): Effect[] {
   if (idx < 0) return [];
   st.started = true;
   st.cursor = idx; st.phase = 'fade-in'; st.timer = 0; st.overlay = 1;
-  return [{ type: 'silence' }, { type: 'fanfare' }];
+  return [{ type: 'silence' }];
 }
 
 // ── Derived render states ──────────────────────────────────────────────────

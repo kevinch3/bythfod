@@ -1,0 +1,30 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { announcement } from '../src/core/announce.ts';
+import { PROGRAM } from '../src/core/program.ts';
+import { generateDayPlan } from '../src/core/roster.ts';
+import { createEngine, start, step } from '../src/core/engine.ts';
+import { buildTimeline } from '../src/core/timeline.ts';
+
+const plan = generateDayPlan(PROGRAM, 42);
+const items = plan.sessions.flatMap(s => s.items);
+
+test('a competition is announced by number and title, in its own language', () => {
+  const es = items.find(i => i.program.language === 'es' && i.program.comp != null);
+  const cy = items.find(i => i.program.language === 'cy' && i.program.comp != null);
+  assert.deepEqual(announcement(es), { text: `Competencia ${es.program.comp}. ${es.program.label}.`, lang: 'es' });
+  assert.deepEqual(announcement(cy), { text: `Cystadleuaeth ${cy.program.comp}. ${cy.program.label}.`, lang: 'cy' });
+});
+
+test('a ceremony has no number to read out', () => {
+  const cer = items.find(i => i.program.kind === 'ceremony');
+  assert.equal(announcement(cer).text, `${cer.program.label}.`);
+});
+
+test('the engine asks for an announcement as each item is introduced', () => {
+  const st = createEngine(buildTimeline(plan));
+  start(st);
+  const fx = [];
+  for (let t = 0; t < 2; t += 0.1) fx.push(...step(st, 0.1));
+  assert.deepEqual(fx.filter(e => e.type === 'announce'), [{ type: 'announce', itemOrdinal: st.segments[0].itemOrdinal }]);
+});
