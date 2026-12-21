@@ -135,6 +135,11 @@ function closingSegments(sessionId: string, honours: number): Segment[] {
   ];
 }
 
+/** Time for the jury to say something to every entrant, in seconds. */
+export function feedbackTime(entrants: number): number {
+  return 7 + 6 * entrants;
+}
+
 export function buildTimeline(dayPlan: DayPlan): Segment[] {
   const root = makeRng(dayPlan.seed);
   const timelineRng = root.split('timeline');
@@ -212,7 +217,7 @@ export function buildTimeline(dayPlan: DayPlan): Segment[] {
       const verdict: Segment[] = [
         // The host calls the competition back: others have played since.
         { ...base, kind: 'recall', dur: 4, banner, stage: { actType: 'announcer', n: 2, spotMode: 'announcer' } },
-        { ...base, kind: 'adjudicate', dur: rng.int(10, 16), stage: { actType: 'empty', n: 0, spotMode: 'center' } },
+        { ...base, kind: 'adjudicate', dur: Math.max(rng.int(10, 16), feedbackTime(item.entrants.length)), stage: { actType: 'empty', n: 0, spotMode: 'center' } },
         { ...base, kind: 'award', dur: 4 + 3.5 * places, banner, stage: { actType: 'award', n: places, spotMode: 'center' } },
         // Ovation for the winners: lights back up, crowd claps, stage stays clear.
         { ...base, kind: 'applause', dur: 4, stage: { actType: 'empty', n: 0, spotMode: 'center' } },

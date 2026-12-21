@@ -1,4 +1,4 @@
-import type { ItemPlan, Rng } from './types.ts';
+import type { ItemPlan, Kind, Rng } from './types.ts';
 // Jury feedback generation. Pure module.
 // The async interface is the LLM seam: a future LLMFeedbackGenerator drops in
 // here, and generateWithTimeout guarantees a stalled generator can never stall
@@ -118,6 +118,43 @@ const TECH = {
   ],
 };
 
+// What to work on next, one per entrant; each reads after "Para crecer:".
+const VOICE_ADVICE = [
+  'cuidar las consonantes finales',
+  'respirar antes de la frase larga, no en el medio',
+  'cantar los pianos con la misma energía que los fuertes',
+  'levantar la vista de la carpeta',
+  'dejar que el silencio también cuente',
+  'escuchar más el piano en las entradas',
+];
+const WORD_ADVICE = [
+  'bajar la velocidad en la última estrofa',
+  'mirar al fondo de la sala',
+  'darle aire a cada punto',
+  'guardar la emoción para el verso que la pide',
+  'apoyar los pies y soltar las manos',
+  'no apurar el título',
+];
+const DANCE_ADVICE = [
+  'terminar cada figura antes de empezar la otra',
+  'mantener los hombros quietos',
+  'pisar más liviano en las vueltas',
+  'mirarse más entre ustedes',
+  'cuidar las distancias en la fila',
+  'sonreír también en los pasos difíciles',
+];
+const PLAYING_ADVICE = [
+  'afinar juntos antes de subir',
+  'practicar despacio el pasaje rápido',
+  'dejar cantar la melodía por encima del acompañamiento',
+  'cuidar los finales de frase',
+  'marcar menos el pulso con el pie',
+  'buscar más contraste entre las partes',
+];
+const ADVICE: Partial<Record<Kind, readonly string[]>> = {
+  recitacion: WORD_ADVICE, cydadrodd: WORD_ADVICE, dawns: DANCE_ADVICE, instrumental: PLAYING_ADVICE,
+};
+
 const COLOR = [
   'Fel y dywedwn yn y Wladfa: el arte nos une.',
   'Roedd hiraeth yn y neuadd — había emoción en la sala.',
@@ -155,6 +192,8 @@ export class TemplateFeedbackGenerator extends FeedbackGenerator {
     const kind = item.program.kind;
     const tech = TECH[kind as keyof typeof TECH] ?? TECH.solo;
     const lines: string[] = [];
+    const advice = rng.split('advice').shuffle(ADVICE[kind] ?? VOICE_ADVICE);
+    const adviceFor = (i: number) => advice[i % advice.length];
 
     const opening = pickFrag(APERTURA, this.recent, rng);
     this._remember(opening);
@@ -162,15 +201,21 @@ export class TemplateFeedbackGenerator extends FeedbackGenerator {
 
     if (item.placements === 'desierto') {
       lines.push(pickFrag(DESIERTO_LINES, this.recent, rng));
+      lines.push(...item.entrants.map((e, i) => `${e.displayName}. Para crecer: ${adviceFor(i)}.`));
       return lines;
     }
 
-    const byKey = Object.fromEntries(item.entrants.map(e => [e.key, e.displayName]));
-    for (const p of item.placements) {
+    // Everyone hears something, in the order they performed: the prizes stay a surprise.
+    const placed = new Set(item.placements.map(p => p.entrantKey));
+    for (const [i, { key, displayName }] of item.entrants.entries()) {
+      if (!placed.has(key)) {
+        lines.push(`${displayName}, gracias por animarse. Para crecer: ${adviceFor(i)}.`);
+        continue;
+      }
       const t = pickFrag(tech, this.recent, rng);
       this._remember(t);
       const tpl = rng.pick(ENTRANT_TEMPLATES);
-      lines.push(tpl.replace('{name}', byKey[p.entrantKey]).replace('{tech}', t));
+      lines.push(`${tpl.replace('{name}', displayName).replace('{tech}', t)} Para crecer: ${adviceFor(i)}.`);
     }
 
     lines.push(pickFrag(COLOR, this.recent, rng));
