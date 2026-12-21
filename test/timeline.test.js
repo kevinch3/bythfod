@@ -4,7 +4,7 @@ import { PROGRAM } from '../src/core/program.ts';
 import { generateDayPlan } from '../src/core/roster.ts';
 import { buildTimeline, STAGE_ACTS, OPENING, CLOSING, MAX_VERDICT_DELAY, verdictDelay } from '../src/core/timeline.ts';
 import { makeRng } from '../src/core/rng.ts';
-import { MUSIC, MUSIC_BY_KIND } from '../src/render/music.ts';
+import { MUSIC, MUSIC_BY_KIND, SONGS } from '../src/render/music.ts';
 
 const plan = generateDayPlan(PROGRAM, 42);
 const segments = buildTimeline(plan);
@@ -57,7 +57,7 @@ test('durations follow the plan: performs 8-14s, award scales with placements', 
 test('perform segments carry a real music piece from the kind pool and a valid stage act', () => {
   for (const item of items) {
     for (const seg of byItem(item.ordinal).filter(s => s.kind === 'perform')) {
-      assert.ok(MUSIC_BY_KIND[item.program.kind].includes(seg.music), `${seg.music} not in pool for ${item.program.kind}`);
+      assert.ok([...MUSIC_BY_KIND[item.program.kind], ...(item.program.songs ?? [])].includes(seg.music), `${seg.music} not in pool for ${item.program.kind}`);
       assert.ok(typeof MUSIC[seg.music] === 'function', `piece ${seg.music} missing`);
       assert.ok(STAGE_ACTS.includes(seg.stage.actType), `bad actType ${seg.stage.actType}`);
       assert.ok(seg.entrantIdx >= 0 && seg.entrantIdx < item.entrants.length);
@@ -131,7 +131,7 @@ test('every off-stage result is read once, between an introduction and its perfo
 test('the day opens with the presidency and closes with its prizes and the anthem', () => {
   for (const { day, segs } of days) {
     const rites = o => segs.filter(s => s.itemOrdinal === o && s.rite).map(s => s.rite);
-    assert.deepEqual(rites(OPENING), ['welcome', 'tribute']);
+    assert.deepEqual(rites(OPENING), ['welcome', 'anthem', 'tribute']);
     assert.deepEqual(rites(CLOSING), [...day.honours.map(() => 'honour'), 'farewell', 'anthem']);
     assert.equal(segs[0].itemOrdinal, OPENING);
     assert.equal(segs.at(-1).itemOrdinal, CLOSING);
@@ -139,14 +139,32 @@ test('the day opens with the presidency and closes with its prizes and the anthe
   }
 });
 
-test('the anthem fits its segment and its voices end together', () => {
-  const beats = [];
-  let seconds = 0;
-  MUSIC.anthemCy({ track(seq, bpm) {
-    const total = seq.reduce((sum, [, d]) => sum + d, 0);
-    beats.push(total);
-    seconds = total * 60 / bpm;
-  } });
-  assert.equal(new Set(beats).size, 1);
-  assert.ok(seconds <= segments.find(s => s.rite === 'anthem').dur, `${seconds}s`);
+test('each anthem fits its segment, and the voices of anthems and songs end together', () => {
+  const measure = piece => {
+    const beats = [];
+    let seconds = 0;
+    MUSIC[piece]({ track(seq, bpm) {
+      const total = seq.reduce((sum, [, d]) => sum + d, 0);
+      beats.push(total);
+      seconds = total * 60 / bpm;
+    } });
+    assert.equal(new Set(beats).size, 1, `${piece}: ${beats}`);
+    return seconds;
+  };
+  const anthems = segments.filter(s => s.rite === 'anthem');
+  assert.deepEqual(anthems.map(s => s.music), ['anthemAr', 'anthemCy']);
+  for (const s of anthems) assert.ok(measure(s.music) <= s.dur, s.music);
+  // A performance lasts up to 14 s: no song may run out before that.
+  for (const song of Object.keys(SONGS)) assert.ok(measure(song) >= 14, song);
+});
+
+test('own-choice competitions are sung with their songs, a different one each while they last', () => {
+  for (const { day, segs } of days) {
+    for (const item of day.sessions.flatMap(s => s.items).filter(i => i.program.songs)) {
+      const { songs } = item.program;
+      const sung = segs.filter(s => s.itemOrdinal === item.ordinal && s.kind === 'perform').map(s => s.music);
+      assert.ok(sung.every(m => songs.includes(m) && SONGS[m]));
+      assert.equal(new Set(sung).size, Math.min(sung.length, songs.length));
+    }
+  }
 });

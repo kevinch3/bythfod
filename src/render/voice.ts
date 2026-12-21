@@ -30,8 +30,8 @@ const FORMANTS: Record<Vowel, readonly [number, number, number]> = {
   u: [340, 780, 2300],
 };
 const FORMANT_GAIN = [1, 0.55, 0.22] as const;
-/** Keeps speech level with the sampled choir. */
-const LOUDNESS = 0.7;
+/** Keeps speech just above the sampled choir, measured by average loudness. */
+const LOUDNESS = 0.38;
 
 /** Schedules `speech` from now; the returned function cuts it short. */
 export function utter(ac: BaseAudioContext, out: AudioNode, speech: Speech, name: VoiceName): () => void {

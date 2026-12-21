@@ -101,12 +101,14 @@ function takeDue(pending: PendingVerdict[], at: number, isLast: boolean): Pendin
 
 const HOSTS: StageDirection = { actType: 'announcer', n: 2, spotMode: 'announcer' };
 
-/** To add an anthem or a song to the opening, push a rite with its `music`. */
 function openingSegments(sessionId: string): Segment[] {
   const base = { itemOrdinal: OPENING, sessionId };
+  const choir: StageDirection = { actType: 'choir', n: 12, spotMode: 'choir' };
   const chair: StageDirection = { actType: 'president', n: 1, spotMode: 'center' };
   return [
     { ...base, kind: 'rite', rite: 'welcome', dur: 10, stage: HOSTS },
+    { ...base, kind: 'rite', rite: 'anthem', dur: 33, music: 'anthemAr', stage: choir },
+    { ...base, kind: 'applause', dur: 4, stage: choir },
     { ...base, kind: 'rite', rite: 'tribute', dur: 12, stage: chair },
     { ...base, kind: 'applause', dur: 4, stage: chair },
   ];
@@ -132,6 +134,7 @@ export function buildTimeline(dayPlan: DayPlan): Segment[] {
   const timelineRng = root.split('timeline');
   // Its own stream, so when a verdict lands never changes what is performed.
   const verdictRng = root.split('verdicts');
+  const songRng = root.split('songs');
   // Off-stage results are spread over the day, one per gap. Never in the first:
   // the show opens with a performance.
   const competing = dayPlan.sessions.flatMap(s => s.items).filter(i => i.program.kind !== 'ceremony');
@@ -173,8 +176,11 @@ export function buildTimeline(dayPlan: DayPlan): Segment[] {
         segments.push({ ...base, kind: 'bulletin', offstageIdx, dur: 8, stage: { actType: 'announcer', n: 2, spotMode: 'announcer' } });
       }
 
+      const songs = songRng.split(`item${item.ordinal}`).shuffle(item.program.songs ?? []);
       item.entrants.forEach((entrant: Entrant, entrantIdx: number) => {
-        const music = rng.pick(MUSIC_BY_KIND[kind as keyof typeof MUSIC_BY_KIND] ?? MUSIC_BY_KIND.solo);
+        // Drawn even when a song replaces it, so the rest of the day stays the same.
+        const drawn = rng.pick(MUSIC_BY_KIND[kind as keyof typeof MUSIC_BY_KIND] ?? MUSIC_BY_KIND.solo);
+        const music = songs[entrantIdx % songs.length] ?? drawn;
         const stage = stageFor(kind, entrant, music);
         segments.push({ ...base, kind: 'perform', entrantIdx, dur: rng.int(8, 14), banner, music, stage });
         segments.push({ ...base, kind: 'applause', entrantIdx, dur: 3, stage });
