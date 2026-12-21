@@ -7,7 +7,7 @@
 // item's winners, never changes anyone's name or a neighbouring item's cast.
 import { makeRng } from './rng.ts';
 import type {
-  DayPlan, Entrant, Honour, ItemPlan, Kind, OffstageComp, OffstageResult, Placement, PlacementDraw, PlacementResult, Program, ProgramItem, Rng,
+  DayPlan, Entrant, Honour, ItemPlan, Kind, Mishap, OffstageComp, OffstageResult, Placement, PlacementDraw, PlacementResult, Program, ProgramItem, Rng,
 } from './types.ts';
 import { makeNameGen } from './names.ts';
 
@@ -166,7 +166,41 @@ export function generateDayPlan(
   const { name, surname } = makeNameGen(presidentRng).person();
   const president = { name: `${name} ${surname}`, tribute: presidentRng.pick(TRIBUTES) };
 
-  return { seed, sessions, offstage, president, honours: pickHonours(sessions.flatMap(s => s.items), root.split('honours')) };
+  const mishaps = drawMishaps(sessions.flatMap(s => s.items), root.split('mishaps'));
+  for (const { kind, itemOrdinal, entrantIdx } of mishaps) {
+    const entrant = sessions.flatMap(s => s.items).find(i => i.ordinal === itemOrdinal)?.entrants[entrantIdx];
+    if (entrant && kind === 'absent') entrant.absent = true;
+  }
+
+  return { seed, sessions, offstage, president, mishaps, honours: pickHonours(sessions.flatMap(s => s.items), root.split('honours')) };
+}
+
+/**
+ * One mishap of each kind, in different competitions. Whoever is missing is
+ * someone the jury did not place, so the winners stay who they were.
+ */
+function drawMishaps(items: ItemPlan[], rng: Rng): Mishap[] {
+  const free = items.filter(i => i.program.kind !== 'ceremony');
+  const draw = (kind: Mishap['kind'], candidates: (item: ItemPlan) => number[]): Mishap[] => {
+    const own = rng.split(kind);
+    const options = free.filter(i => candidates(i).length);
+    if (!options.length) return [];
+    const item = own.pick(options);
+    free.splice(free.indexOf(item), 1);
+    return [{ kind, itemOrdinal: item.ordinal, entrantIdx: own.pick(candidates(item)) }];
+  };
+  const indexes = (item: ItemPlan) => item.entrants.map((_, i) => i);
+  return [
+    ...draw('absent', item => {
+      const { placements, entrants } = item;
+      if (placements === 'desierto') return [];
+      return indexes(item).filter(i => !placements.some(p => p.entrantKey === entrants[i]?.key));
+    }),
+    // Only one voice alone depends on the microphone.
+    ...draw('mic', item => (['solo', 'recitacion'].includes(item.program.kind) ? indexes(item) : [])),
+    // Whoever is last already cannot be moved to the end.
+    ...draw('late', item => indexes(item).slice(0, -1)),
+  ];
 }
 
 const TRIBUTES = [
@@ -221,8 +255,9 @@ function judgeOffstage(comp: OffstageComp, rng: Rng): OffstageResult {
 export function redrawPlacements(item: ItemPlan, seed: number, nonce: number): PlacementResult {
   if (item.program.kind === 'ceremony') return item.placements;
   const rng = makeRng(seed).split('placements').split(`item${item.ordinal}`).split(`redraw${nonce}`);
+  const present = item.entrants.filter(e => !e.absent).map(e => e.key);
   return settlePlacements(orTodoFallback(
-    () => drawPlacements(item.entrants.map(e => e.key), rng),
-    () => fallbackPlacements(item.entrants.map(e => e.key)),
+    () => drawPlacements(present, rng),
+    () => fallbackPlacements(present),
   ), rng.split('settle'));
 }

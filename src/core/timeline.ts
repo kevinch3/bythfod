@@ -1,7 +1,7 @@
 // DayPlan → flat Segment[] the engine steps through. Pure module.
 // Segment: { kind, itemOrdinal, sessionId, entrantIdx?, dur, stage, music?, banner? }
 import { makeRng } from './rng.ts';
-import type { DayPlan, Entrant, Kind, Rng } from './types.ts';
+import type { DayPlan, Entrant, Kind, Mishap, Rng } from './types.ts';
 import { HYMNS, tuneLength } from '../render/hymns.ts';
 import { MUSIC_BY_KIND } from '../render/music.ts';
 
@@ -28,7 +28,7 @@ export type Rite = 'welcome' | 'tribute' | 'honour' | 'farewell' | 'anthem' | 'h
 
 /** One beat of the show. `dur` is seconds at speed 1. */
 export interface Segment {
-  kind: 'intro' | 'bulletin' | 'perform' | 'applause' | 'recall' | 'adjudicate' | 'award' | 'ceremony' | 'rite' | 'summon' | 'rise';
+  kind: 'intro' | 'bulletin' | 'perform' | 'applause' | 'recall' | 'adjudicate' | 'award' | 'ceremony' | 'rite' | 'summon' | 'rise' | 'mishap';
   itemOrdinal: number;
   sessionId: string;
   dur: number;
@@ -39,6 +39,8 @@ export interface Segment {
   rite?: Rite;
   /** Summons only: which call this is, from 1. */
   call?: number;
+  /** Mishaps only: what went wrong; `entrantIdx` says to whom. */
+  mishap?: Mishap['kind'];
   /** Honour rites only: which of the plan's closing prizes is given. */
   honourIdx?: number;
   music?: string;
@@ -204,20 +206,33 @@ export function buildTimeline(dayPlan: DayPlan): Segment[] {
       }
 
       const songs = songRng.split(`item${item.ordinal}`).shuffle(item.program.songs ?? []);
+      const mishap = dayPlan.mishaps.find(m => m.itemOrdinal === item.ordinal);
+      const late: Segment[] = [];
       item.entrants.forEach((entrant: Entrant, entrantIdx: number) => {
         // Drawn even when a song replaces it, so the rest of the day stays the same.
         const drawn = rng.pick(MUSIC_BY_KIND[kind as keyof typeof MUSIC_BY_KIND] ?? MUSIC_BY_KIND.solo);
         const music = songs[entrantIdx % songs.length] ?? drawn;
         const stage = stageFor(kind, entrant, music);
-        segments.push({ ...base, kind: 'perform', entrantIdx, dur: rng.int(8, 14), banner, music, stage });
-        segments.push({ ...base, kind: 'applause', entrantIdx, dur: 3, stage });
+        const act: Segment[] = [
+          { ...base, kind: 'perform', entrantIdx, dur: rng.int(8, 14), banner, music, stage },
+          { ...base, kind: 'applause', entrantIdx, dur: 3, stage },
+        ];
+        if (mishap?.entrantIdx !== entrantIdx) { segments.push(...act); return; }
+
+        const { kind: what } = mishap;
+        // Nobody walks into an empty spotlight; a dead microphone catches them already on stage.
+        const scene = what === 'absent' ? { actType: 'empty', n: 0, spotMode: 'center' } : what === 'mic' ? stage : HOSTS;
+        segments.push({ ...base, kind: 'mishap', mishap: what, entrantIdx, dur: 7, stage: scene });
+        if (what === 'mic') segments.push(...act);
+        if (what === 'late') late.push(...act);
       });
+      segments.push(...late);
 
       const places = item.placements === 'desierto' ? 0 : item.placements.length;
       const verdict: Segment[] = [
         // The host calls the competition back: others have played since.
         { ...base, kind: 'recall', dur: 4, banner, stage: { actType: 'announcer', n: 2, spotMode: 'announcer' } },
-        { ...base, kind: 'adjudicate', dur: Math.max(rng.int(10, 16), feedbackTime(item.entrants.length)), stage: { actType: 'empty', n: 0, spotMode: 'center' } },
+        { ...base, kind: 'adjudicate', dur: Math.max(rng.int(10, 16), feedbackTime(item.entrants.filter(e => !e.absent).length)), stage: { actType: 'empty', n: 0, spotMode: 'center' } },
         { ...base, kind: 'award', dur: 4 + 3.5 * places, banner, stage: { actType: 'award', n: places, spotMode: 'center' } },
         // Ovation for the winners: lights back up, crowd claps, stage stays clear.
         { ...base, kind: 'applause', dur: 4, stage: { actType: 'empty', n: 0, spotMode: 'center' } },

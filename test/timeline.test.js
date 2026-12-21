@@ -23,10 +23,10 @@ test('covers every item in running order', () => {
 
 test('a competitive item expands to intro, per-entrant perform+applause, recall, adjudicate, award, final applause', () => {
   const item = items.find(i => i.program.kind !== 'ceremony');
-  const segs = byItem(item.ordinal).filter(s => s.kind !== 'bulletin');
+  const segs = byItem(item.ordinal).filter(s => s.kind !== 'bulletin' && s.kind !== 'mishap');
   const kinds = segs.map(s => s.kind);
   const expected = ['intro'];
-  item.entrants.forEach(() => expected.push('perform', 'applause'));
+  item.entrants.filter(e => !e.absent).forEach(() => expected.push('perform', 'applause'));
   expected.push('recall', 'adjudicate', 'award', 'applause'); // ovation for the winners
   assert.deepEqual(kinds, expected);
   const finale = segs[segs.length - 1];
@@ -123,7 +123,7 @@ test('every off-stage result is read once, between an introduction and its perfo
     segs.forEach((s, i) => {
       if (s.kind !== 'bulletin') return;
       assert.equal(segs[i - 1].kind, 'intro');
-      assert.equal(segs[i + 1].kind, 'perform');
+      assert.ok(['perform', 'mishap'].includes(segs[i + 1].kind));
       assert.ok(i > 1, 'the show opens with a performance');
     });
   }
@@ -198,4 +198,31 @@ test('the main ceremony calls its hidden winner one to three times before they s
     assert.equal(segs.filter(s => s.kind === 'summon').length, calls.length);
   }
   assert.deepEqual([...counts].sort(), Array.from({ length: MAX_CALLS }, (_, i) => i + 1));
+});
+
+test('each day has one mishap of each kind, in different competitions', () => {
+  for (const { day, segs } of days) {
+    assert.deepEqual(day.mishaps.map(m => m.kind).sort(), ['absent', 'late', 'mic']);
+    assert.equal(new Set(day.mishaps.map(m => m.itemOrdinal)).size, 3);
+    for (const { kind, itemOrdinal, entrantIdx } of day.mishaps) {
+      const item = day.sessions.flatMap(s => s.items).find(i => i.ordinal === itemOrdinal);
+      const own = segs.filter(s => s.itemOrdinal === itemOrdinal);
+      const at = own.findIndex(s => s.kind === 'mishap');
+      const acts = own.filter(s => s.kind === 'perform').map(s => s.entrantIdx);
+      const printed = item.entrants.map((_, i) => i);
+      if (kind === 'absent') {
+        assert.deepEqual(acts, printed.filter(i => i !== entrantIdx));
+        assert.ok(!item.placements.some(p => p.entrantKey === item.entrants[entrantIdx].key), 'nobody wins without showing up');
+        assert.ok(acts.length > 0);
+      } else if (kind === 'late') {
+        assert.deepEqual(acts, [...printed.filter(i => i !== entrantIdx), entrantIdx]);
+        assert.notEqual(own[at + 1].entrantIdx, entrantIdx);
+      } else {
+        assert.deepEqual(acts, printed);
+        assert.equal(own[at + 1].kind, 'perform');
+        assert.equal(own[at + 1].entrantIdx, entrantIdx);
+      }
+    }
+    assert.equal(segs.filter(s => s.kind === 'mishap').length, 3);
+  }
 });

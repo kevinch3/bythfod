@@ -80,6 +80,8 @@ export interface Entrant {
   members?: number;
   /** Set only for the main ceremony, whose winner entered unseen. */
   pseudonym?: string;
+  /** On the programme, but not in the hall when called. */
+  absent?: boolean;
 }
 
 /** One entrant's result. */
@@ -132,6 +134,16 @@ export interface President {
   tribute: string;
 }
 
+/**
+ * Something small that goes wrong: nobody comes when called, the microphone
+ * dies, or someone is running late and performs last.
+ */
+export interface Mishap {
+  kind: 'absent' | 'mic' | 'late';
+  itemOrdinal: number;
+  entrantIdx: number;
+}
+
 /** A closing prize, given to one of the day's own winners. */
 export interface Honour {
   title: string;
@@ -148,4 +160,6 @@ export interface DayPlan {
   offstage: OffstageResult[];
   president: President;
   honours: Honour[];
+  /** At most one per competition. */
+  mishaps: Mishap[];
 }

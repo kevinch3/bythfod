@@ -178,6 +178,22 @@ export class Synth {
     this.nodes.push(src, flt, g);
   }
 
+  /** A dead microphone: a crackle and a short squeal. */
+  micTrouble(): void {
+    if (!this.ready || !this.ac || !this.out) return;
+    this.noise(1.6, 0.06);
+    const t = this.ac.currentTime + 0.4;
+    const osc = this.ac.createOscillator(), g = this.ac.createGain();
+    osc.frequency.setValueAtTime(1500, t);
+    osc.frequency.linearRampToValueAtTime(1900, t + 0.7);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.03, t + 0.35);
+    g.gain.linearRampToValueAtTime(0, t + 0.8);
+    osc.connect(g); g.connect(this.out);
+    osc.start(t); osc.stop(t + 0.85);
+    this.nodes.push(osc, g);
+  }
+
   /** Master volume. */
   setVol(v: number): void {
     this.vol = v;

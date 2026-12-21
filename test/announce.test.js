@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { announcement, offstageResult, summonLine, verdictCall } from '../src/core/announce.ts';
+import { announcement, mishapLine, offstageResult, summonLine, verdictCall } from '../src/core/announce.ts';
 import { PROGRAM } from '../src/core/program.ts';
 import { generateDayPlan } from '../src/core/roster.ts';
 import { createEngine, start, step } from '../src/core/engine.ts';
@@ -49,4 +49,12 @@ test('each call for the hidden winner is worded differently and never gives the 
   const lines = [1, 2, 3].map(call => summonLine('Bruma', call).text);
   assert.equal(new Set(lines).size, 3);
   for (const l of lines) assert.match(l, /«Bruma»/);
+});
+
+test('every mishap has a line in both languages', () => {
+  for (const kind of ['absent', 'mic', 'late']) {
+    const [es, cy] = ['es', 'cy'].map(lang => mishapLine(kind, 'Nia Pugh', lang));
+    assert.notEqual(es.text, cy.text);
+    if (kind !== 'mic') for (const l of [es, cy]) assert.match(l.text, /Nia Pugh/);
+  }
 });

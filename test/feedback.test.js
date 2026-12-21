@@ -82,13 +82,20 @@ test('every entrant gets advice of their own, in the order they performed', asyn
   }
 });
 
+test('nobody gives advice to someone who did not show up', async () => {
+  const it = item('solo', 'es', [{ entrantKey: 'a', placement: '1' }]);
+  it.entrants[1].absent = true;
+  const lines = await new TemplateFeedbackGenerator().generate({ item: it, rng: makeRng(4) });
+  assert.doesNotMatch(lines.join(' '), /Côr Porth Awel/);
+});
+
 test('the jury has time to say every line in full', async () => {
   const CHARS_PER_SEC = 28; // the jury card's typing speed
   for (let seed = 0; seed < 25; seed++) {
     for (const it of generateDayPlan(PROGRAM, seed).sessions.flatMap(s => s.items)) {
       if (it.program.kind === 'ceremony') continue;
       const lines = await new TemplateFeedbackGenerator().generate({ item: it, rng: makeRng(seed) });
-      const st = createEngine([{ kind: 'adjudicate', dur: feedbackTime(it.entrants.length) }]);
+      const st = createEngine([{ kind: 'adjudicate', dur: feedbackTime(it.entrants.filter(e => !e.absent).length) }]);
       st.lines = lines;
       lines.forEach((line, i) => {
         st.lineIdx = i;
