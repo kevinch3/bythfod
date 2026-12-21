@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { announcement } from '../src/core/announce.ts';
+import { announcement, verdictCall } from '../src/core/announce.ts';
 import { PROGRAM } from '../src/core/program.ts';
 import { generateDayPlan } from '../src/core/roster.ts';
 import { createEngine, start, step } from '../src/core/engine.ts';
@@ -27,4 +27,11 @@ test('the engine asks for an announcement as each item is introduced', () => {
   const fx = [];
   for (let t = 0; t < 2; t += 0.1) fx.push(...step(st, 0.1));
   assert.deepEqual(fx.filter(e => e.type === 'announce'), [{ type: 'announce', itemOrdinal: st.segments[0].itemOrdinal }]);
+});
+
+test('a verdict is called by number, in the language of its competition', () => {
+  const es = items.find(i => i.program.language === 'es' && i.program.comp != null);
+  const cy = items.find(i => i.program.language === 'cy' && i.program.comp != null);
+  assert.deepEqual(verdictCall(es), { text: `Veredicto de la competencia ${es.program.comp}.`, lang: 'es' });
+  assert.deepEqual(verdictCall(cy), { text: `Beirniadaeth cystadleuaeth ${cy.program.comp}.`, lang: 'cy' });
 });

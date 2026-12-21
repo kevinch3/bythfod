@@ -100,6 +100,13 @@ export class Hud {
     if (el) { el.textContent = desierto ? '–' : '✓'; el.classList.add('done'); }
   }
 
+  /** Mark the items waiting for a verdict; the rest keep their award mark. */
+  markDeliberating(ordinals: number[]): void {
+    this.$('progList').querySelectorAll<HTMLElement>('.prog-item').forEach(row => {
+      row.classList.toggle('deliberating', ordinals.includes(Number(row.dataset.ord)));
+    });
+  }
+
   update(pos: ReturnType<typeof positionState>, engineSt: EngineState): void {
     this.$('bPlay').textContent = !engineSt.started ? 'Comenzar'
       : engineSt.paused ? 'Seguir' : 'Pausa';

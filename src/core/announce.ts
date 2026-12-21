@@ -19,3 +19,14 @@ export function announcement(item: ItemPlan): Announcement {
   const text = comp == null ? `${label}.` : `${COMPETITION[lang]} ${comp}. ${label}.`;
   return { text, lang };
 }
+
+const VERDICT: Record<LanguageCode, string> = {
+  cy: 'Beirniadaeth cystadleuaeth',
+  es: 'Veredicto de la competencia',
+};
+
+/** How the announcer calls an earlier competition back for its verdict (4 s). */
+export function verdictCall(item: ItemPlan): Announcement {
+  const { comp, language: lang } = item.program;
+  return { text: `${VERDICT[lang]} ${comp}.`, lang };
+}

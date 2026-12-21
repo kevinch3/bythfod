@@ -1,7 +1,7 @@
 // DayPlan → flat Segment[] the engine steps through. Pure module.
 // Segment: { kind, itemOrdinal, sessionId, entrantIdx?, dur, stage, music?, banner? }
 import { makeRng } from './rng.ts';
-import type { DayPlan, Entrant, Kind } from './types.ts';
+import type { DayPlan, Entrant, Kind, Rng } from './types.ts';
 import { MUSIC_BY_KIND } from '../render/music.ts';
 
 // Act types the vendored StageRend knows how to build ('empty'/'award' added in M3).
@@ -19,7 +19,7 @@ export interface StageDirection {
 
 /** One beat of the show. `dur` is seconds at speed 1. */
 export interface Segment {
-  kind: 'intro' | 'perform' | 'applause' | 'adjudicate' | 'award' | 'ceremony';
+  kind: 'intro' | 'perform' | 'applause' | 'recall' | 'adjudicate' | 'award' | 'ceremony';
   itemOrdinal: number;
   sessionId: string;
   dur: number;
@@ -55,12 +55,52 @@ function stageFor(kind: Kind, entrant: Entrant, music: string): StageDirection {
   }
 }
 
+/** No jury keeps a competition waiting for more than this many later items. */
+export const MAX_VERDICT_DELAY = 3;
+
+/**
+ * How many more items go by before this jury is ready (1 to MAX_VERDICT_DELAY).
+ *
+ * At the 2026 Eisteddfod del Chubut most verdicts came an hour or more after
+ * the call, two or three competitions later; a quick one is the exception.
+ */
+export function verdictDelay(rng: Rng): number {
+  return rng.pick([1, 2, 2, 3]);
+}
+
+/** A verdict waiting for its gap; `from` and `ready` are positions in the session. */
+interface PendingVerdict {
+  from: number;
+  ready: number;
+  segments: Segment[];
+}
+
+/**
+ * Remove and return the verdicts to read after item `at`: the oldest one that
+ * is ready, plus any that cannot wait longer. The last gap of a session clears
+ * them all, so nobody goes home without a result.
+ */
+function takeDue(pending: PendingVerdict[], at: number, isLast: boolean): PendingVerdict[] {
+  const oldestReady = pending.find(v => v.ready <= at);
+  const due = pending.filter(v => isLast || v === oldestReady || at - v.from >= MAX_VERDICT_DELAY);
+  for (const v of due) pending.splice(pending.indexOf(v), 1);
+  return due;
+}
+
 export function buildTimeline(dayPlan: DayPlan): Segment[] {
-  const timelineRng = makeRng(dayPlan.seed).split('timeline');
+  const root = makeRng(dayPlan.seed);
+  const timelineRng = root.split('timeline');
+  // Its own stream, so when a verdict lands never changes what is performed.
+  const verdictRng = root.split('verdicts');
   const segments: Segment[] = [];
 
   for (const session of dayPlan.sessions) {
-    for (const item of session.items) {
+    const pending: PendingVerdict[] = [];
+    const readVerdicts = (at: number): void => {
+      for (const v of takeDue(pending, at, at === session.items.length - 1)) segments.push(...v.segments);
+    };
+
+    for (const [at, item] of session.items.entries()) {
       const rng = timelineRng.split(`item${item.ordinal}`);
       const { kind } = item.program;
       const base = { itemOrdinal: item.ordinal, sessionId: session.id };
@@ -73,6 +113,7 @@ export function buildTimeline(dayPlan: DayPlan): Segment[] {
         segments.push({ ...base, kind: 'intro', dur: 6, banner, stage: { actType: 'announcer', n: 2, spotMode: 'announcer' } });
         segments.push({ ...base, kind: 'ceremony', dur: 30, banner, music: 'ceremoni', stage: stageFor(kind, item.entrants[0], 'ceremoni') });
         segments.push({ ...base, kind: 'applause', dur: 5.8, stage: { actType: 'ceremoni', n: 1, spotMode: 'center' } });
+        readVerdicts(at);
         continue;
       }
 
@@ -86,10 +127,16 @@ export function buildTimeline(dayPlan: DayPlan): Segment[] {
       });
 
       const places = item.placements === 'desierto' ? 0 : item.placements.length;
-      segments.push({ ...base, kind: 'adjudicate', dur: rng.int(10, 16), stage: { actType: 'empty', n: 0, spotMode: 'center' } });
-      segments.push({ ...base, kind: 'award', dur: 4 + 3.5 * places, banner, stage: { actType: 'award', n: places, spotMode: 'center' } });
-      // Ovation for the winners: lights back up, crowd claps, stage stays clear.
-      segments.push({ ...base, kind: 'applause', dur: 4, stage: { actType: 'empty', n: 0, spotMode: 'center' } });
+      const verdict: Segment[] = [
+        // The host calls the competition back: others have played since.
+        { ...base, kind: 'recall', dur: 4, banner, stage: { actType: 'announcer', n: 2, spotMode: 'announcer' } },
+        { ...base, kind: 'adjudicate', dur: rng.int(10, 16), stage: { actType: 'empty', n: 0, spotMode: 'center' } },
+        { ...base, kind: 'award', dur: 4 + 3.5 * places, banner, stage: { actType: 'award', n: places, spotMode: 'center' } },
+        // Ovation for the winners: lights back up, crowd claps, stage stays clear.
+        { ...base, kind: 'applause', dur: 4, stage: { actType: 'empty', n: 0, spotMode: 'center' } },
+      ];
+      pending.push({ from: at, ready: at + verdictDelay(verdictRng.split(`item${item.ordinal}`)), segments: verdict });
+      readVerdicts(at);
     }
   }
   return segments;

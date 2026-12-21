@@ -14,7 +14,10 @@ Tres piezas:
    zócalo que nombra a quien está en escena. La demo NES original sigue en el
    commit `06c9095`; el sonido también dejó el chiptune (ver [Audio](#audio)).
 2. **Jury cam** — recuadro del beirniad en su mesa, arriba a la derecha; se
-   agranda durante la deliberación y el anuncio de premios.
+   agranda durante la devolución y el anuncio de premios. Como en los
+   eisteddfodau reales, el veredicto llega tarde: el jurado resuelve mientras
+   se presentan entre una y tres competencias más, y lo lee en un intervalo
+   (`verdictDelay` en `core/timeline.ts`).
 3. **Resultados** — la barra inferior muestra qué sigue y el último resultado;
    PROGRAMA abre el orden del día y los ganadores *confirmados por la base de
    datos* (el POST del premio viaja a SQLite y vuelve por polling ≤3 s).
