@@ -23,7 +23,7 @@ test('covers every item in running order', () => {
 
 test('a competitive item expands to intro, per-entrant perform+applause, recall, adjudicate, award, final applause', () => {
   const item = items.find(i => i.program.kind !== 'ceremony');
-  const segs = byItem(item.ordinal).filter(s => s.kind !== 'bulletin' && s.kind !== 'mishap');
+  const segs = byItem(item.ordinal).filter(s => !['bulletin', 'mishap', 'prelim'].includes(s.kind));
   const kinds = segs.map(s => s.kind);
   const expected = ['intro'];
   item.entrants.filter(e => !e.absent).forEach(() => expected.push('perform', 'applause'));
@@ -122,7 +122,7 @@ test('every off-stage result is read once, between an introduction and its perfo
     assert.deepEqual(read.toSorted((a, b) => a - b), day.offstage.map((_, i) => i));
     segs.forEach((s, i) => {
       if (s.kind !== 'bulletin') return;
-      assert.equal(segs[i - 1].kind, 'intro');
+      assert.ok(['intro', 'prelim'].includes(segs[i - 1].kind));
       assert.ok(['perform', 'mishap'].includes(segs[i + 1].kind));
       assert.ok(i > 1, 'the show opens with a performance');
     });
@@ -224,5 +224,20 @@ test('each day has one mishap of each kind, in different competitions', () => {
       }
     }
     assert.equal(segs.filter(s => s.kind === 'mishap').length, 3);
+  }
+});
+
+test('four individual competitions a day announce who got through, before anyone performs', () => {
+  for (const { day, segs } of days) {
+    const held = day.sessions.flatMap(s => s.items).filter(i => i.prelim);
+    assert.equal(held.length, 4);
+    assert.equal(segs.filter(s => s.kind === 'prelim').length, 4);
+    for (const item of held) {
+      assert.equal(item.program.entrantType, 'IND');
+      assert.ok(item.prelim.heard > item.entrants.length, 'someone stayed behind');
+      const at = segs.findIndex(s => s.itemOrdinal === item.ordinal && s.kind === 'prelim');
+      assert.equal(segs[at - 1].kind, 'intro');
+      assert.equal(segs[at - 1].itemOrdinal, item.ordinal);
+    }
   }
 });

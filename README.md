@@ -30,7 +30,8 @@ Tres piezas:
    (`settlePlacements` en `core/roster.ts`). La devolución
    le deja un consejo a cada participante, haya ganado o no. Una vez por día alguien no se presenta, falla un
    micrófono y alguien que viene tarde pasa al final (`drawMishaps` en
-   `core/roster.ts`).
+   `core/roster.ts`). Cuatro competencias individuales tienen preliminar: se
+   anuncia cuántas personas se presentaron y quiénes llegan al escenario.
 3. **Resultados** — la barra inferior muestra qué sigue y el último resultado;
    PROGRAMA abre el orden del día y los ganadores *confirmados por la base de
    datos* (el POST del premio viaja a SQLite y vuelve por polling ≤3 s).

@@ -28,7 +28,7 @@ export type Rite = 'welcome' | 'tribute' | 'honour' | 'farewell' | 'anthem' | 'h
 
 /** One beat of the show. `dur` is seconds at speed 1. */
 export interface Segment {
-  kind: 'intro' | 'bulletin' | 'perform' | 'applause' | 'recall' | 'adjudicate' | 'award' | 'ceremony' | 'rite' | 'summon' | 'rise' | 'mishap';
+  kind: 'intro' | 'bulletin' | 'perform' | 'applause' | 'recall' | 'adjudicate' | 'award' | 'ceremony' | 'rite' | 'summon' | 'rise' | 'mishap' | 'prelim';
   itemOrdinal: number;
   sessionId: string;
   dur: number;
@@ -198,6 +198,9 @@ export function buildTimeline(dayPlan: DayPlan): Segment[] {
       }
 
       segments.push({ ...base, kind: 'intro', dur: 4, banner, stage: { actType: 'announcer', n: 2, spotMode: 'announcer' } });
+
+      // Who got through from the preliminary round.
+      if (item.prelim) segments.push({ ...base, kind: 'prelim', dur: 5 + 1.5 * item.entrants.length, stage: HOSTS });
 
       // While the first performers settle in, the hosts read an off-stage result.
       const offstageIdx = bulletinAt.get(item.ordinal);

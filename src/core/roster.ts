@@ -166,6 +166,7 @@ export function generateDayPlan(
   const { name, surname } = makeNameGen(presidentRng).person();
   const president = { name: `${name} ${surname}`, tribute: presidentRng.pick(TRIBUTES) };
 
+  holdPrelims(sessions.flatMap(s => s.items), root.split('prelims'));
   const mishaps = drawMishaps(sessions.flatMap(s => s.items), root.split('mishaps'));
   for (const { kind, itemOrdinal, entrantIdx } of mishaps) {
     const entrant = sessions.flatMap(s => s.items).find(i => i.ordinal === itemOrdinal)?.entrants[entrantIdx];
@@ -173,6 +174,17 @@ export function generateDayPlan(
   }
 
   return { seed, sessions, offstage, president, mishaps, honours: pickHonours(sessions.flatMap(s => s.items), root.split('honours')) };
+}
+
+/** How many competitions a day were thinned out beforehand. */
+const PRELIMS = 4;
+
+/** Marks the crowded individual competitions whose entrants had to qualify. */
+function holdPrelims(items: ItemPlan[], rng: Rng): void {
+  const crowded = items.filter(i => i.program.kind !== 'ceremony' && i.program.entrantType === 'IND' && i.entrants.length >= 3);
+  for (const item of rng.shuffle(crowded).slice(0, PRELIMS)) {
+    item.prelim = { heard: item.entrants.length + rng.split(`item${item.ordinal}`).int(2, 7) };
+  }
 }
 
 /**
