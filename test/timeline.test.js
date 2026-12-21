@@ -2,8 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PROGRAM } from '../src/core/program.ts';
 import { generateDayPlan } from '../src/core/roster.ts';
-import { buildTimeline, STAGE_ACTS, OPENING, CLOSING, MAX_VERDICT_DELAY, verdictDelay } from '../src/core/timeline.ts';
+import { buildTimeline, STAGE_ACTS, OPENING, CLOSING, INTERVAL, MAX_VERDICT_DELAY, verdictDelay } from '../src/core/timeline.ts';
 import { makeRng } from '../src/core/rng.ts';
+import { HYMNS } from '../src/render/hymns.ts';
 import { MUSIC, MUSIC_BY_KIND, SONGS } from '../src/render/music.ts';
 
 const plan = generateDayPlan(PROGRAM, 42);
@@ -165,6 +166,20 @@ test('own-choice competitions are sung with their songs, a different one each wh
       const sung = segs.filter(s => s.itemOrdinal === item.ordinal && s.kind === 'perform').map(s => s.music);
       assert.ok(sung.every(m => songs.includes(m) && SONGS[m]));
       assert.equal(new Set(sung).size, Math.min(sung.length, songs.length));
+    }
+  }
+});
+
+test('the second and third sessions start with a different hymn, sung to its end', () => {
+  for (const { day, segs } of days) {
+    const hymns = segs.filter(s => s.itemOrdinal === INTERVAL);
+    assert.deepEqual(hymns.map(s => s.sessionId), day.sessions.slice(1).map(s => s.id));
+    assert.equal(new Set(hymns.map(s => s.music)).size, hymns.length);
+    for (const s of hymns) {
+      assert.equal(segs.find(x => x.sessionId === s.sessionId), s, 'first in its session');
+      const { bpm, voices } = HYMNS[s.music];
+      const lengths = voices.map(v => v.reduce((sum, [, d]) => sum + d, 0) * 60 / bpm);
+      assert.ok(lengths.every(l => Math.abs(l - lengths[0]) < 1e-9 && l < s.dur), s.music);
     }
   }
 });

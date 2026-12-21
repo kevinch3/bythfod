@@ -8,11 +8,12 @@ import type { Rite, Segment } from './core/timeline.ts';
 import type { Sandbox } from './api/sandbox.ts';
 import { PROGRAM } from './core/program.ts';
 import { generateDayPlan } from './core/roster.ts';
-import { buildTimeline, OPENING } from './core/timeline.ts';
+import { buildTimeline, INTERVAL, OPENING } from './core/timeline.ts';
 import { makeRng } from './core/rng.ts';
 import * as E from './core/engine.ts';
 import { TemplateFeedbackGenerator, generateWithTimeout } from './core/feedback.ts';
 import { Synth } from './render/synth.ts';
+import { HYMNS } from './render/hymns.ts';
 import { MUSIC, SONGS, SPEECH_LANG } from './render/music.ts';
 import { announcement, offstageResult, riteLine, verdictCall } from './core/announce.ts';
 import { Captions } from './render/captions.ts';
@@ -255,7 +256,7 @@ function updateDeliberating(): void {
   hud.markDeliberating(ordinals);
 }
 
-// The opening and closing have no programme item: their captions come from the plan.
+// The opening, the closing and the hymns have no programme item: their captions come from the plan.
 function updateRite(): void {
   const seg = engine.segments[engine.cursor];
   if (!plan || !seg) return;
@@ -263,15 +264,17 @@ function updateRite(): void {
   if (key === prevSegKey) return;
   prevSegKey = key;
   const opening = seg.itemOrdinal === OPENING;
-  hud.setName(opening ? 'Agoriad, apertura' : 'Diweddglo, cierre');
+  hud.setName(opening ? 'Agoriad, apertura' : seg.itemOrdinal === INTERVAL ? 'Canu emynau, canta toda la sala' : 'Diweddglo, cierre');
   hud.setSub(PROGRAM.edition);
   $lt.hidden = !seg.rite;
   if (!seg.rite) return;
   const honour = plan.honours[seg.honourIdx ?? -1];
+  const hymn = HYMNS[seg.music ?? ''];
   const [tag, name, info] = {
     welcome: ['Croeso', PROGRAM.festival, PROGRAM.venue],
     tribute: ['Preside', plan.president.name, plan.president.tribute],
     honour: ['Premio', honour?.name ?? '', `${honour?.title}. Ganó la Comp. ${honour?.comp}: ${honour?.compLabel}`],
+    hymn: ['Emyn', hymn?.title ?? '', `Himno galés. ${hymn?.author}`],
     farewell: ['Diolch', 'Hasta el próximo eisteddfod', PROGRAM.venue],
     anthem: opening
       ? ['Himno', 'Himno Nacional Argentino', 'Vicente López y Planes y Blas Parera, 1813']

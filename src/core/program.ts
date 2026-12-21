@@ -31,7 +31,7 @@ export const PROGRAM: Program = {
         { comp: 16, kind: 'solo', label: 'Unawd hyd 25 oed', piece: 'Seren y Bore', author: 'Gwenno Llechwedd', language: 'cy', entrantType: 'IND' },
         { comp: 66, kind: 'dawns', label: 'Danza folklórica (una pareja)', piece: 'Chacarera del puerto', language: 'es', entrantType: 'GRU' },
         { comp: 51, kind: 'recitacion', label: 'Recitación 15 a 18 años', piece: 'Romance de la meseta', author: 'Aurelio Brisas', language: 'es', entrantType: 'IND' },
-        { comp: 42, kind: 'coro', label: 'Coro hasta 30 años con movimiento escénico', piece: 'Obra vocal a libre elección', songs: ['calonLan', 'arHydYNos', 'suoGan'], language: 'es', entrantType: 'GRU' },
+        { comp: 42, kind: 'coro', label: 'Coro hasta 30 años con movimiento escénico', piece: 'Obra vocal a libre elección', songs: ['calonLan', 'arHydYNos', 'suoGan', 'cwmRhondda', 'hyfrydol', 'aberystwyth', 'ebenezer'], language: 'es', entrantType: 'GRU' },
       ],
     },
     {
