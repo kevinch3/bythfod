@@ -48,7 +48,7 @@ export function offstageResult({ comp, label, language: lang, prizes }: Offstage
 export function riteLine(rite: Rite, { president, honours }: DayPlan, honourIdx = 0): Announcement | null {
   switch (rite) {
     case 'welcome':
-      return { text: 'Croeso, bienvenidas y bienvenidos al Eisteddfod Bythfod. Damos comienzo a la jornada.', lang: 'es' };
+      return { text: 'Croeso, bienvenidas y bienvenidos al Eisteddfod Bythfod. De pie para el himno argentino.', lang: 'es' };
     case 'tribute':
       return { text: `Preside esta jornada ${president.name}, ${president.tribute}. Diolch o galon.`, lang: 'es' };
     case 'honour': {

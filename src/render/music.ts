@@ -1,6 +1,6 @@
 import type { Note, Synth } from './synth.ts';
 import type { LanguageCode } from '../core/types.ts';
-// The note data comes from the original chiptune demo (except the anthem); each
+// The note data comes from the original chiptune demo (except the anthems and the Welsh songs); each
 // line is now played by a sampled instrument, and the recitations are spoken.
 
 /** What the reciters say. Both are public-domain verse, one per programme language. */
@@ -288,6 +288,77 @@ export const MUSIC: Record<string, (s: Synth, lang?: LanguageCode) => void> = {
       ['G2',2],['D3',2],
     ], bpm, 'violin', 70);
   },
+  // Blas Parera, "Himno Nacional Argentino" (1813), as sung today: the first
+  // stanza, then the last "Y los libres del mundo responden".
+  anthemAr(s: Synth): void {
+    const bpm=92;
+    s.track([
+      ['F4',.5],['G4',.5],['A4',.5],
+      ['A#4',1],['A#4',.75],['D5',.25],['C5',.5],['A#4',.5],['A4',.75],['G4',.25],
+      ['F4',1.5],['D4',.5],['A#3',1],['D4',.75],['F4',.25],
+      ['D#4',1],['D#4',.75],['G4',.25],['F4',1],['G4',.75],['A4',.25],
+      ['A#4',2],['R',.5],['A#3',.5],['A#3',.75],['C4',.25],
+      ['D4',1],['D4',.75],['D4',.25],['D4',.5],['F4',.5],['E4',.5],['G4',.5],
+      ['G4',1],['F4',1],['R',1],['F4',.75],['A4',.25],
+      ['G4',1],['G4',.75],['A#4',.25],['E4',1],['E4',.75],['G4',.25],
+      ['F4',2],['R',.5],['F4',.5],['G4',.5],['A4',.5],
+      ['A#4',1],['A#4',.75],['A4',.25],['G4',.5],['F4',.5],['D#4',.75],['D4',.25],
+      ['F4',1],['D#4',1],['R',1],['D#4',.5],['G4',.5],
+      ['F4',.5],['A#4',.5],['A#4',.5],['D5',.5],['D5',.5],['C5',.5],['A#4',.5],['A4',.5],
+      ['A#4',3],
+    ], bpm, 'choir_aahs', 90);
+    s.track([
+      ['R',1.5],
+      ['D4',4],['D4',4],['A#3',2],['C4',2],['D4',4],
+      ['A#3',2],['A#3',2],['A3',4],['A#3',4],['A3',4],
+      ['D4',2],['A#3',2],['A3',4],['D4',2],['C4',2],['D4',3],
+    ], bpm, 'voice_oohs', 58);
+    s.track([
+      ['R',1.5],
+      ['A#2',4],['A#2',4],['D#3',2],['F2',2],['A#2',4],
+      ['A#2',2],['C3',2],['F2',4],['C3',4],['F2',4],
+      ['A#2',2],['D#3',2],['F2',4],['F2',4],['A#2',3],
+    ], bpm, 'choir_aahs', 78);
+  },
+  // Traditional: the first two lines and the start of the third.
+  arHydYNos(s: Synth): void {
+    const bpm=88;
+    const line: Note[] = [
+      ['G4',1.5],['F#4',.5],['E4',1],['G4',1], ['A4',1.5],['G4',.5],['F#4',1],['D4',1],
+      ['E4',2],['F#4',1.5],['F#4',.5], ['G4',4],
+    ];
+    const bass: Note[] = [['G2',2],['E3',2],['C3',2],['D3',2],['C3',2],['D3',2],['G2',4]];
+    s.track([...line, ...line], bpm, 'voice_oohs', 88);
+    s.track([...bass, ...bass], bpm, 'choir_aahs', 52);
+  },
+  // Traditional lullaby.
+  suoGan(s: Synth): void {
+    const bpm=75;
+    const line: Note[] = [
+      ['G4',1.5],['A4',.5],['B4',.5],['D5',1.5], ['A4',1.5],['G4',.5],['B4',.5],['A4',1.5],
+      ['G4',1.5],['A4',.5],['B4',.5],['D5',1.5], ['A4',1],['B4',1],['G4',2],
+    ];
+    const bass: Note[] = [['G2',4],['A2',4],['G2',4],['A2',2],['G2',2]];
+    s.track([...line, ...line], bpm, 'voice_oohs', 86);
+    s.track([...bass, ...bass], bpm, 'choir_aahs', 50);
+  },
+  // John Hughes (1872–1914), the verse of "Calon Lân".
+  calonLan(s: Synth): void {
+    const bpm=100;
+    s.track([
+      ['D4',.5],['G4',.5],
+      ['B4',1.5],['G4',.5],['A4',.5],['B4',.5], ['G4',1],['D4',1],['E4',.5],['F#4',.5],
+      ['G4',1.5],['E4',.5],['C5',.5],['B4',.5], ['B4',1],['A4',1],['D4',.5],['G4',.5],
+      ['B4',1.5],['G4',.5],['A4',.5],['B4',.5], ['G4',1],['E4',1],['G4',.5],['F#4',.25],['E4',.25],
+      ['D4',1.5],['G4',.5],['G4',.5],['F#4',.5], ['G4',2],
+    ], bpm, 'choir_aahs', 86);
+    s.track([
+      ['R',1],['D4',3],['B3',3],['C4',3],['F#3',3],['D4',3],['C4',3],['B3',1.5],['C4',1.5],['B3',2],
+    ], bpm, 'voice_oohs', 56);
+    s.track([
+      ['R',1],['G2',3],['G2',3],['C3',3],['D3',3],['G2',3],['C3',3],['D3',3],['G2',2],
+    ], bpm, 'choir_aahs', 74);
+  },
   // James James, "Hen Wlad Fy Nhadau" (1856): the chorus, "Gwlad, gwlad".
   anthemCy(s: Synth): void {
     const bpm=84;
@@ -354,6 +425,13 @@ export const MUSIC: Record<string, (s: Synth, lang?: LanguageCode) => void> = {
 };
 
 // Program kind → pool of MUSIC piece keys (picked per entrant via seeded rng).
+/** Traditional songs an entrant can bring to an own-choice competition. */
+export const SONGS: Record<string, string> = {
+  arHydYNos: 'Ar Hyd y Nos',
+  suoGan: 'Suo Gân',
+  calonLan: 'Calon Lân',
+};
+
 export const MUSIC_BY_KIND = {
   solo:         ['solo', 'folk', 'hymn'],
   recitacion:   ['recitation'],

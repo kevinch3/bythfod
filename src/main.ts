@@ -13,7 +13,7 @@ import { makeRng } from './core/rng.ts';
 import * as E from './core/engine.ts';
 import { TemplateFeedbackGenerator, generateWithTimeout } from './core/feedback.ts';
 import { Synth } from './render/synth.ts';
-import { MUSIC, SPEECH_LANG } from './render/music.ts';
+import { MUSIC, SONGS, SPEECH_LANG } from './render/music.ts';
 import { announcement, offstageResult, riteLine, verdictCall } from './core/announce.ts';
 import { Captions } from './render/captions.ts';
 import { StageRend } from './render/stage.ts';
@@ -273,7 +273,9 @@ function updateRite(): void {
     tribute: ['Preside', plan.president.name, plan.president.tribute],
     honour: ['Premio', honour?.name ?? '', `${honour?.title}. Ganó la Comp. ${honour?.comp}: ${honour?.compLabel}`],
     farewell: ['Diolch', 'Hasta el próximo eisteddfod', PROGRAM.venue],
-    anthem: ['Himno', 'Hen Wlad Fy Nhadau', 'Himno galés. Evan James y James James, 1856'],
+    anthem: opening
+      ? ['Himno', 'Himno Nacional Argentino', 'Vicente López y Planes y Blas Parera, 1813']
+      : ['Himno', 'Hen Wlad Fy Nhadau', 'Himno galés. Evan James y James James, 1856'],
   }[seg.rite] as [string, string, string];
   $('lt-tag').textContent = tag;
   $('lt-name').textContent = name;
@@ -350,7 +352,8 @@ function updateLowerThird(
   $('lt-tag').textContent = 'En escena';
   $('lt-name').textContent = entrant.displayName;
   const parts = [];
-  if (item.program.piece) parts.push(`«${item.program.piece}»`);
+  const piece = SONGS[seg?.music ?? ''] ?? item.program.piece;
+  if (piece) parts.push(`«${piece}»`);
   if (entrant.members) parts.push(`${entrant.members} integrantes`);
   parts.push(`participante ${(seg?.entrantIdx ?? 0) + 1} de ${item.entrants.length}`);
   $('lt-info').textContent = parts.join(', ');
