@@ -61,3 +61,11 @@ export function riteLine(rite: Rite, { president, honours }: DayPlan, honourIdx 
     case 'hymn': return null;
   }
 }
+
+/** The hosts look for the hidden winner; `call` counts from 1. */
+export function summonLine(pseudonym: string, call: number): Announcement {
+  const text = call === 1 ? `Que se ponga de pie «${pseudonym}».`
+    : call === 2 ? `Por segunda vez: que se ponga de pie «${pseudonym}».`
+    : `Por tercera y última vez: ¿dónde está «${pseudonym}»?`;
+  return { text, lang: 'es' };
+}

@@ -21,6 +21,8 @@ export type Effect =
   | { type: 'recall'; itemOrdinal: number }
   /** The announcer reads an off-stage result; it joins the winners list. */
   | { type: 'bulletin'; offstageIdx: number }
+  /** The hosts call the hidden winner by pseudonym. */
+  | { type: 'summon'; itemOrdinal: number; call: number }
   /** A beat of the opening or the closing: the hosts say its line. */
   | { type: 'rite'; rite: Rite; honourIdx: number | undefined }
   /** Record this item's results — main.ts calls sandbox.award(). */
@@ -84,6 +86,8 @@ function enterSegment(st: EngineState): Effect[] {
         { type: 'silence' }, { type: 'rite', rite: s.rite, honourIdx: s.honourIdx },
         ...(s.music ? [{ type: 'music', piece: s.music } as const] : []),
       ];
+    case 'summon': return [{ type: 'silence' }, { type: 'summon', itemOrdinal: s.itemOrdinal, call: s.call ?? 1 }];
+    case 'rise': return [{ type: 'silence' }, { type: 'noise' }];
     case 'recall': return [{ type: 'silence' }, { type: 'recall', itemOrdinal: s.itemOrdinal }];
     case 'perform': return [{ type: 'music', piece: s.music }];
     case 'applause': return [{ type: 'silence' }, { type: 'noise' }];
@@ -232,8 +236,11 @@ export function stageState(st: EngineState): StageView {
   switch (s.kind) {
     case 'rite':
       return { ...base, actType: stage.actType, n: stage.n, spotMode: stage.spotMode, phase: s.music ? 'performing' : 'announcing', overlay: 0, actT: st.timer };
+    case 'rise':
+      return { ...base, actType: stage.actType, n: stage.n, spotMode: stage.spotMode, phase: 'performing', overlay: 0, actT: st.timer };
     case 'intro':
     case 'bulletin':
+    case 'summon':
     case 'recall':
       return { ...base, actType: stage.actType, n: stage.n, spotMode: stage.spotMode, phase: 'announcing', overlay: 0 };
     case 'perform':

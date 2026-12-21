@@ -8,7 +8,7 @@ import { MUSIC_BY_KIND } from '../render/music.ts';
 // Act types the vendored StageRend knows how to build ('empty'/'award' added in M3).
 export const STAGE_ACTS = [
   'choir', 'solo', 'duo', 'violin', 'trumpet', 'reciter', 'trio',
-  'dancer', 'longways', 'ceremoni', 'announcer', 'president', 'empty', 'award',
+  'dancer', 'longways', 'ceremoni', 'announcer', 'president', 'poet', 'empty', 'award',
 ];
 
 /** What the stage renderer should draw for a segment. */
@@ -28,7 +28,7 @@ export type Rite = 'welcome' | 'tribute' | 'honour' | 'farewell' | 'anthem' | 'h
 
 /** One beat of the show. `dur` is seconds at speed 1. */
 export interface Segment {
-  kind: 'intro' | 'bulletin' | 'perform' | 'applause' | 'recall' | 'adjudicate' | 'award' | 'ceremony' | 'rite';
+  kind: 'intro' | 'bulletin' | 'perform' | 'applause' | 'recall' | 'adjudicate' | 'award' | 'ceremony' | 'rite' | 'summon' | 'rise';
   itemOrdinal: number;
   sessionId: string;
   dur: number;
@@ -37,6 +37,8 @@ export interface Segment {
   /** Bulletins only: which of the plan's off-stage results is read. */
   offstageIdx?: number;
   rite?: Rite;
+  /** Summons only: which call this is, from 1. */
+  call?: number;
   /** Honour rites only: which of the plan's closing prizes is given. */
   honourIdx?: number;
   music?: string;
@@ -71,6 +73,8 @@ function stageFor(kind: Kind, entrant: Entrant, music: string): StageDirection {
 
 /** No jury keeps a competition waiting for more than this many later items. */
 export const MAX_VERDICT_DELAY = 3;
+/** The most times a hidden winner is called before standing up. */
+export const MAX_CALLS = 3;
 
 /**
  * How many more items go by before this jury is ready (1 to MAX_VERDICT_DELAY).
@@ -174,6 +178,12 @@ export function buildTimeline(dayPlan: DayPlan): Segment[] {
 
       if (kind === 'ceremony') {
         segments.push({ ...base, kind: 'intro', dur: 6, banner, stage: { actType: 'announcer', n: 2, spotMode: 'announcer' } });
+        if (item.entrants[0]?.pseudonym) {
+          // Only the pseudonym is known: it is called until its owner stands up.
+          const calls = root.split('summons').int(1, MAX_CALLS);
+          for (let call = 1; call <= calls; call++) segments.push({ ...base, kind: 'summon', call, dur: 5, stage: HOSTS });
+          segments.push({ ...base, kind: 'rise', dur: 6, stage: { actType: 'poet', n: 1, spotMode: 'center' } });
+        }
         segments.push({ ...base, kind: 'ceremony', dur: 30, banner, music: 'ceremoni', stage: stageFor(kind, item.entrants[0], 'ceremoni') });
         segments.push({ ...base, kind: 'applause', dur: 5.8, stage: { actType: 'ceremoni', n: 1, spotMode: 'center' } });
         readVerdicts(at);
