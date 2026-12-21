@@ -118,7 +118,7 @@ export class StageRend {
       this._buildPerfs(state);
       this.L.spots.dataset.spot = state.actType === 'empty' || !state.actType ? 'none' : state.spotMode || 'center';
       // The risers are for choirs; dances and the ceremony need the open floor.
-      this.L.risers.style.display = ['ceremoni', 'longways', 'dancer'].includes(state.actType) ? 'none' : '';
+      this.L.risers.style.display = ['ceremoni', 'president', 'longways', 'dancer'].includes(state.actType) ? 'none' : '';
     }
 
     // Per-frame animations
@@ -176,6 +176,7 @@ export class StageRend {
       case 'longways':  this._longways(anim);        break;
       case 'ceremoni':  this._ceremoni(anim);        break;
       case 'announcer': this._announcer();           break;
+      case 'president': this._president();           break;
       case 'empty':     /* bare dim stage while the jury speaks */ break;
     }
 
@@ -356,6 +357,11 @@ export class StageRend {
         this._place(b, xs[i] - cr * CROSS, yB - adv * (yB - yMid) + pass * 2);
       });
     });
+  }
+
+  /** Whoever presides, standing before their chair. */
+  _president(): void {
+    this.L.performers.append(this._prop('throne', 128, 128), this._person(128, 134, 2, 1));
   }
 
   _ceremoni(anim: boolean): void {

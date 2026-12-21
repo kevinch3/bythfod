@@ -7,7 +7,7 @@
 // item's winners, never changes anyone's name or a neighbouring item's cast.
 import { makeRng } from './rng.ts';
 import type {
-  DayPlan, Entrant, ItemPlan, OffstageComp, OffstageResult, Placement, PlacementDraw, PlacementResult, Program, ProgramItem, Rng,
+  DayPlan, Entrant, Honour, ItemPlan, Kind, OffstageComp, OffstageResult, Placement, PlacementDraw, PlacementResult, Program, ProgramItem, Rng,
 } from './types.ts';
 import { makeNameGen } from './names.ts';
 
@@ -132,7 +132,32 @@ export function generateDayPlan(
   const offstageRng = root.split('offstage');
   const offstage = (program.offstage ?? []).map(c => judgeOffstage(c, offstageRng.split(`comp${c.comp}`)));
 
-  return { seed, sessions, offstage };
+  const presidentRng = root.split('president');
+  const { name, surname } = makeNameGen(presidentRng).person();
+  const president = { name: `${name} ${surname}`, tribute: presidentRng.pick(TRIBUTES) };
+
+  return { seed, sessions, offstage, president, honours: pickHonours(sessions.flatMap(s => s.items), root.split('honours')) };
+}
+
+const TRIBUTES = [
+  'que enseñó galés a tres generaciones de Porth Awel',
+  'que durante treinta años abrió y cerró las puertas de esta sala',
+  'que cosió los trajes de casi todos los grupos de danza del valle',
+  'que nunca faltó a un ensayo del coro, ni en los inviernos de viento',
+  'que guardó los programas de cada eisteddfod desde el primero',
+];
+
+/** The closing prizes: a first place of the day, drawn from each discipline. */
+function pickHonours(items: ItemPlan[], rng: Rng): Honour[] {
+  const best = (title: string, kind: Kind): Honour[] => {
+    const firsts = items.filter(i => i.program.kind === kind).flatMap(i => {
+      const won = i.placements === 'desierto' ? undefined : i.placements.find(p => p.placement === '1');
+      const entrant = i.entrants.find(e => e.key === won?.entrantKey);
+      return entrant ? [{ title, name: entrant.displayName, comp: i.program.comp ?? 0, compLabel: i.program.label }] : [];
+    });
+    return firsts.length ? [rng.split(kind).pick(firsts)] : [];
+  };
+  return [...best('Mejor solista del día', 'solo'), ...best('Mejor coro del día', 'coro')];
 }
 
 /** About one off-stage prize in twelve is withheld, as in the 2008–2010 results. */

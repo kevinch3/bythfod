@@ -1,5 +1,5 @@
 import type { ItemPlan, Placement, PlacementDraw } from './types.ts';
-import type { Segment } from './timeline.ts';
+import type { Rite, Segment } from './timeline.ts';
 // Show engine: steps a Segment[] with bythfod's rhythm (fades wrap ITEMS, not
 // segments). Pure module — no DOM/audio/network. step() mutates the state
 // object and returns effects (data) for main.js to interpret:
@@ -21,6 +21,8 @@ export type Effect =
   | { type: 'recall'; itemOrdinal: number }
   /** The announcer reads an off-stage result; it joins the winners list. */
   | { type: 'bulletin'; offstageIdx: number }
+  /** A beat of the opening or the closing: the hosts say its line. */
+  | { type: 'rite'; rite: Rite; honourIdx: number | undefined }
   /** Record this item's results — main.ts calls sandbox.award(). */
   | { type: 'award'; itemOrdinal: number }
   /** Ask for jury lines for this item; they arrive via setJuryLines(). */
@@ -76,6 +78,12 @@ function enterSegment(st: EngineState): Effect[] {
   switch (s.kind) {
     case 'intro': return [{ type: 'silence' }, { type: 'announce', itemOrdinal: s.itemOrdinal }];
     case 'bulletin': return [{ type: 'silence' }, { type: 'bulletin', offstageIdx: s.offstageIdx ?? 0 }];
+    case 'rite':
+      if (!s.rite) return [];
+      return [
+        { type: 'silence' }, { type: 'rite', rite: s.rite, honourIdx: s.honourIdx },
+        ...(s.music ? [{ type: 'music', piece: s.music } as const] : []),
+      ];
     case 'recall': return [{ type: 'silence' }, { type: 'recall', itemOrdinal: s.itemOrdinal }];
     case 'perform': return [{ type: 'music', piece: s.music }];
     case 'applause': return [{ type: 'silence' }, { type: 'noise' }];
@@ -222,6 +230,8 @@ export function stageState(st: EngineState): StageView {
 
   const stage = s.stage;
   switch (s.kind) {
+    case 'rite':
+      return { ...base, actType: stage.actType, n: stage.n, spotMode: stage.spotMode, phase: s.music ? 'performing' : 'announcing', overlay: 0, actT: st.timer };
     case 'intro':
     case 'bulletin':
     case 'recall':

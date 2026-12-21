@@ -7,7 +7,7 @@ import { MUSIC_BY_KIND } from '../render/music.ts';
 // Act types the vendored StageRend knows how to build ('empty'/'award' added in M3).
 export const STAGE_ACTS = [
   'choir', 'solo', 'duo', 'violin', 'trumpet', 'reciter', 'trio',
-  'dancer', 'longways', 'ceremoni', 'announcer', 'empty', 'award',
+  'dancer', 'longways', 'ceremoni', 'announcer', 'president', 'empty', 'award',
 ];
 
 /** What the stage renderer should draw for a segment. */
@@ -17,9 +17,16 @@ export interface StageDirection {
   spotMode: string;
 }
 
+/** The opening and closing belong to no programme item; these stand in for one. */
+export const OPENING = 0;
+export const CLOSING = -1;
+
+/** The beats of the opening and the closing. */
+export type Rite = 'welcome' | 'tribute' | 'honour' | 'farewell' | 'anthem';
+
 /** One beat of the show. `dur` is seconds at speed 1. */
 export interface Segment {
-  kind: 'intro' | 'bulletin' | 'perform' | 'applause' | 'recall' | 'adjudicate' | 'award' | 'ceremony';
+  kind: 'intro' | 'bulletin' | 'perform' | 'applause' | 'recall' | 'adjudicate' | 'award' | 'ceremony' | 'rite';
   itemOrdinal: number;
   sessionId: string;
   dur: number;
@@ -27,6 +34,9 @@ export interface Segment {
   entrantIdx?: number;
   /** Bulletins only: which of the plan's off-stage results is read. */
   offstageIdx?: number;
+  rite?: Rite;
+  /** Honour rites only: which of the plan's closing prizes is given. */
+  honourIdx?: number;
   music?: string;
   banner?: string;
 }
@@ -89,6 +99,34 @@ function takeDue(pending: PendingVerdict[], at: number, isLast: boolean): Pendin
   return due;
 }
 
+const HOSTS: StageDirection = { actType: 'announcer', n: 2, spotMode: 'announcer' };
+
+/** To add an anthem or a song to the opening, push a rite with its `music`. */
+function openingSegments(sessionId: string): Segment[] {
+  const base = { itemOrdinal: OPENING, sessionId };
+  const chair: StageDirection = { actType: 'president', n: 1, spotMode: 'center' };
+  return [
+    { ...base, kind: 'rite', rite: 'welcome', dur: 10, stage: HOSTS },
+    { ...base, kind: 'rite', rite: 'tribute', dur: 12, stage: chair },
+    { ...base, kind: 'applause', dur: 4, stage: chair },
+  ];
+}
+
+function closingSegments(sessionId: string, honours: number): Segment[] {
+  const base = { itemOrdinal: CLOSING, sessionId };
+  const choir: StageDirection = { actType: 'choir', n: 12, spotMode: 'choir' };
+  const prizes = Array.from({ length: honours }, (_, honourIdx): Segment[] => [
+    { ...base, kind: 'rite', rite: 'honour', honourIdx, dur: 8, stage: HOSTS },
+    { ...base, kind: 'applause', dur: 4, stage: HOSTS },
+  ]).flat();
+  return [
+    ...prizes,
+    { ...base, kind: 'rite', rite: 'farewell', dur: 7, stage: HOSTS },
+    { ...base, kind: 'rite', rite: 'anthem', dur: 30, music: 'anthemCy', stage: choir },
+    { ...base, kind: 'applause', dur: 5.8, stage: choir },
+  ];
+}
+
 export function buildTimeline(dayPlan: DayPlan): Segment[] {
   const root = makeRng(dayPlan.seed);
   const timelineRng = root.split('timeline');
@@ -102,7 +140,7 @@ export function buildTimeline(dayPlan: DayPlan): Segment[] {
       .slice(0, dayPlan.offstage.length)
       .map((ordinal, offstageIdx) => [ordinal, offstageIdx]),
   );
-  const segments: Segment[] = [];
+  const segments: Segment[] = openingSegments(dayPlan.sessions[0]?.id ?? '');
 
   for (const session of dayPlan.sessions) {
     const pending: PendingVerdict[] = [];
@@ -155,5 +193,6 @@ export function buildTimeline(dayPlan: DayPlan): Segment[] {
       readVerdicts(at);
     }
   }
+  segments.push(...closingSegments(dayPlan.sessions.at(-1)?.id ?? '', dayPlan.honours.length));
   return segments;
 }

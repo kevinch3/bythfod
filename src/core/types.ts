@@ -121,9 +121,27 @@ export interface OffstageResult extends OffstageComp {
   prizes: OffstagePrize[];
 }
 
+/** Who presides over the day: thanked at the opening, then shown to a chair. */
+export interface President {
+  name: string;
+  /** Completes "Preside esta jornada <name>, …". */
+  tribute: string;
+}
+
+/** A closing prize, given to one of the day's own winners. */
+export interface Honour {
+  title: string;
+  name: string;
+  /** The competition it was won in. */
+  comp: number;
+  compLabel: string;
+}
+
 /** A whole festival day, derived deterministically from a seed. */
 export interface DayPlan {
   seed: number;
   sessions: PlanSession[];
   offstage: OffstageResult[];
+  president: President;
+  honours: Honour[];
 }
