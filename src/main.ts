@@ -15,6 +15,7 @@ import { TemplateFeedbackGenerator, generateWithTimeout } from './core/feedback.
 import { Synth } from './render/synth.ts';
 import { MUSIC, SPEECH_LANG } from './render/music.ts';
 import { announcement, offstageResult, riteLine, verdictCall } from './core/announce.ts';
+import { Captions } from './render/captions.ts';
 import { StageRend } from './render/stage.ts';
 import { JuryRend, judgeFor } from './render/jury.ts';
 import { BoardRend } from './render/board.ts';
@@ -27,6 +28,8 @@ const $ = (id: string): HTMLElement => document.getElementById(id) as HTMLElemen
 const stageRend = new StageRend($('stage'));
 const juryRend = new JuryRend($('jury'));
 const board = new BoardRend(document.body);
+const captions = new Captions($('captions'));
+synth.onCaptions = (cues, lang) => captions.show(cues, lang);
 const feedbackGen = new TemplateFeedbackGenerator();
 const paneJury = $('pane-jury');
 
@@ -58,8 +61,15 @@ function interpret(effects: E.Effect[]): void {
         if (fx.piece) MUSIC[fx.piece]?.(synth, item?.program.language);
         break;
       }
-      case 'silence': synth.silence(); break;
-      case 'noise': synth.applause(5.5); break;
+      case 'silence':
+        synth.silence();
+        // Pausing silences too, but the caption should stay to be read.
+        if (!engine.paused) captions.clear();
+        break;
+      case 'noise':
+        synth.applause(5.5);
+        captions.show([{ at: 0, end: 2.5, text: '[Aplausos]' }], 'es');
+        break;
       case 'announce': handleAnnounce(fx.itemOrdinal, announcement); break;
       case 'recall': handleAnnounce(fx.itemOrdinal, verdictCall); break;
       case 'bulletin': handleBulletin(fx.offstageIdx); break;
@@ -72,15 +82,25 @@ function interpret(effects: E.Effect[]): void {
 
 function handleAnnounce(ordinal: number, line: (item: ItemPlan) => Announcement): void {
   const item = itemsByOrdinal[ordinal];
-  // Faster than real time the intro is over before a sentence is: stay quiet.
-  if (!item || engine.speed > 1) return;
-  const { text, lang } = line(item);
-  synth.say(text, { lang: SPEECH_LANG[lang] });
+  if (item) hostSays(line(item));
+}
+
+/** One host has the Spanish lines and the other the Welsh. */
+function hostSays({ text, lang }: Announcement): void {
+  const seg = engine.segments[engine.cursor];
+  synth.say(text, {
+    lang: SPEECH_LANG[lang],
+    voice: lang === 'cy' ? 'hostCy' : 'hostEs',
+    // Leave a breath before whatever comes next.
+    ...(seg && { fit: Math.max(1, seg.dur - 0.4) }),
+    // Faster than real time only the captions can keep up.
+    aloud: engine.speed <= 1,
+  });
 }
 
 function handleRite(rite: Rite, honourIdx?: number): void {
   const line = plan && riteLine(rite, plan, honourIdx);
-  if (line && engine.speed <= 1) synth.say(line.text, { lang: SPEECH_LANG[line.lang] });
+  if (line) hostSays(line);
 }
 
 function handleBulletin(offstageIdx: number): void {
@@ -89,9 +109,7 @@ function handleBulletin(offstageIdx: number): void {
   // Decided by the sim, not the API: these go to the board in both modes.
   board.addOffstage(result);
   hud.markOffstageRead(result.comp, !result.prizes.length);
-  if (engine.speed > 1) return;
-  const { text, lang } = offstageResult(result);
-  synth.say(text, { lang: SPEECH_LANG[lang] });
+  hostSays(offstageResult(result));
 }
 
 function handleSpeak(ordinal: number): void {
@@ -134,6 +152,7 @@ const hud = new Hud({
     E.setSpeed(engine, CONFIG.SPEEDS[(i + 1) % CONFIG.SPEEDS.length] as number);
   },
   onJump(ordinal: number) { begin(() => E.jumpTo(engine, ordinal)); },
+  onCaptions() { return captions.toggle(); },
   onVolume(v: number) { synth.setVol(v); },
   onStart({ seed }) {
     setupPlan(seed);
@@ -185,6 +204,7 @@ function loop(now: number): void {
   const dt = Math.min((now - last) / 1000, 0.1);
   last = now;
   interpret(E.step(engine, dt));
+  if (!engine.paused) captions.tick(dt * engine.speed);
 
   const sSt = E.stageState(engine);
   const jSt = E.juryState(engine);
@@ -192,6 +212,7 @@ function loop(now: number): void {
 
   stageRend.render(sSt);
   juryRend.render(jSt);
+  voiceJury(jSt);
   paneJury.classList.toggle('live', jSt.mode === 'speaking' || jSt.mode === 'announcing');
   hud.update(pos, engine);
   updateDeliberating();
@@ -207,6 +228,17 @@ function loop(now: number): void {
     updateRite();
   }
   requestAnimationFrame(loop);
+}
+
+// The jury's lines are already on its card, so they are voiced but not captioned.
+let prevJuryLine = '';
+function voiceJury({ mode, line }: ReturnType<typeof E.juryState>): void {
+  const key = line ? `${engine.cursor}:${engine.lineIdx}:${line}` : '';
+  if (key === prevJuryLine) return;
+  prevJuryLine = key;
+  if (!key || engine.speed > 1 || engine.paused) return;
+  const dur = (engine.segments[engine.cursor]?.dur ?? 0) / Math.max(1, engine.lines.length);
+  synth.say(line, { voice: 'judge', captions: false, rate: mode === 'announcing' ? 0.9 : 1, fit: Math.max(1, dur - 0.3) });
 }
 
 // The competitions whose jury is still writing: a line under the channel bug,

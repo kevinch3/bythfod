@@ -114,18 +114,20 @@ pone el navegador.
   `trumpet`, `choir_aahs`, `voice_oohs`, `violin` y `applause`, ~3 MB cada una. Las piezas
   de `render/music.ts` conservan las notas originales (`[nota, tiempos]`) y
   solo eligen instrumento y velocidad (0–127).
-- **Locutor y recitaciones** — `speechSynthesis` del navegador. Cada ítem se
-  anuncia en su idioma (`core/announce.ts`) y `recitation`/`cydadrodd` se
-  dicen, no se tocan. Casi ningún navegador trae voz galesa: el texto `cy` cae
-  en una voz `en-GB` (se entiende, no es auténtico).
+- **Voces** — habla inventada, generada en el momento. `core/babble.ts` saca
+  las sílabas del texto y `render/voice.ts` las hace sonar (un zumbido con las
+  resonancias de cada vocal, y ruido para las consonantes). Presentadores,
+  jurado y recitadores tienen timbres distintos.
+- **Subtítulos** — lo que se dice, en su idioma, salen del mismo cálculo que la
+  voz. El botón CC los apaga. Las líneas del jurado ya van en su recuadro.
 - **Aplausos** — la muestra GM `applause`, en tomas superpuestas (dura ~3 s);
   mientras no llega, o sin internet, ruido blanco filtrado generado en el momento.
 
 El primer click crea el `AudioContext` y espera al primer instrumento (hasta
 8 s); los demás se suman cuando terminan de bajar, y una pieza cuyo instrumento
 todavía no llegó simplemente no suena. Sin internet la función corre igual, con
-locutor y aplausos generados pero sin música. La voz no pasa por el nodo de ganancia:
-SONIDO off la cancela, y a velocidad mayor que ×1 el locutor calla.
+voces y aplausos generados pero sin música. A velocidad mayor que ×1 los
+presentadores y el jurado callan y quedan los subtítulos.
 
 ## TODO(vos) — contribuciones de aprendizaje
 
