@@ -55,7 +55,8 @@ function awardOrderFor(item: ItemPlan): Placement[] {
   if (!item) return [];
   const { placements } = item;
   if (placements === 'desierto') return [];
-  return AWARD_ORDER.filter(pl => placements.some(p => p.placement === pl));
+  // First prize is always announced, if only to say that nobody won it.
+  return AWARD_ORDER.filter(pl => pl === '1' || placements.some(p => p.placement === pl));
 }
 
 export function createEngine(
@@ -108,10 +109,11 @@ function awardLines(item: ItemPlan): string[] {
   }
   const byKey = Object.fromEntries(item.entrants.map(e => [e.key, e.displayName]));
   const drawn: PlacementDraw[] = item.placements;
-  return AWARD_ORDER
-    .map(place => drawn.find(p => p.placement === place))
-    .filter((p): p is PlacementDraw => p !== undefined)
-    .map(p => `${PLACE_LABELS[p.placement]}: ${byKey[p.entrantKey]}`);
+  return awardOrderFor(item).map(place => {
+    const names = drawn.filter(p => p.placement === place).map(p => byKey[p.entrantKey]);
+    if (!names.length) return `${PLACE_LABELS[place]}: desierto, neb yn deilwng`;
+    return `${PLACE_LABELS[place]}${names.length > 1 && place !== 'mencion' ? ', compartido' : ''}: ${names.join(' y ')}`;
+  });
 }
 
 export function start(st: EngineState): Effect[] {

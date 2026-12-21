@@ -205,3 +205,19 @@ test('"next" skips verdicts: it names what takes the stage', () => {
   assert.equal(positionState(st).nextItemOrdinal, null, 'only verdicts are left');
   assert.equal(positionState(late(LATE_AT.perform1)).nextItemOrdinal, 2);
 });
+
+test('a shared prize names everyone, and a first prize nobody won is still announced', () => {
+  const announced = (placements) => {
+    const item = { ordinal: 1, entrants: [{ key: 'a', displayName: 'Test A' }, { key: 'b', displayName: 'Test B' }], placements };
+    const st = createEngine([SEGS[4]], { itemsByOrdinal: { 1: item } });
+    start(st); run(st, 2);
+    return { lines: st.lines, order: stageState(st).awardOrder };
+  };
+  const shared = announced([{ entrantKey: 'a', placement: '1' }, { entrantKey: 'b', placement: '1' }]);
+  assert.equal(shared.lines.length, 1);
+  assert.match(shared.lines[0], /compartido: Test A y Test B$/);
+  const withheld = announced([{ entrantKey: 'a', placement: '2' }]);
+  assert.deepEqual(withheld.order, ['2', '1']);
+  assert.equal(withheld.lines.length, 2, 'one line per announced place');
+  assert.match(withheld.lines[1], /Primer premio: desierto/);
+});
