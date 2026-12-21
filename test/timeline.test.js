@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PROGRAM } from '../src/core/program.ts';
 import { generateDayPlan } from '../src/core/roster.ts';
-import { buildTimeline, STAGE_ACTS, MAX_VERDICT_DELAY, verdictDelay } from '../src/core/timeline.ts';
+import { buildTimeline, STAGE_ACTS, OPENING, CLOSING, MAX_VERDICT_DELAY, verdictDelay } from '../src/core/timeline.ts';
 import { makeRng } from '../src/core/rng.ts';
 import { MUSIC, MUSIC_BY_KIND } from '../src/render/music.ts';
 
@@ -16,7 +16,7 @@ test('timeline is deterministic for the same plan', () => {
 });
 
 test('covers every item in running order', () => {
-  const seen = [...new Set(segments.map(s => s.itemOrdinal))];
+  const seen = [...new Set(segments.map(s => s.itemOrdinal))].filter(o => o > 0);
   assert.deepEqual(seen, items.map(i => i.ordinal));
 });
 
@@ -126,4 +126,27 @@ test('every off-stage result is read once, between an introduction and its perfo
       assert.ok(i > 1, 'the show opens with a performance');
     });
   }
+});
+
+test('the day opens with the presidency and closes with its prizes and the anthem', () => {
+  for (const { day, segs } of days) {
+    const rites = o => segs.filter(s => s.itemOrdinal === o && s.rite).map(s => s.rite);
+    assert.deepEqual(rites(OPENING), ['welcome', 'tribute']);
+    assert.deepEqual(rites(CLOSING), [...day.honours.map(() => 'honour'), 'farewell', 'anthem']);
+    assert.equal(segs[0].itemOrdinal, OPENING);
+    assert.equal(segs.at(-1).itemOrdinal, CLOSING);
+    assert.ok(segs.every(s => STAGE_ACTS.includes(s.stage.actType)));
+  }
+});
+
+test('the anthem fits its segment and its voices end together', () => {
+  const beats = [];
+  let seconds = 0;
+  MUSIC.anthemCy({ track(seq, bpm) {
+    const total = seq.reduce((sum, [, d]) => sum + d, 0);
+    beats.push(total);
+    seconds = total * 60 / bpm;
+  } });
+  assert.equal(new Set(beats).size, 1);
+  assert.ok(seconds <= segments.find(s => s.rite === 'anthem').dur, `${seconds}s`);
 });

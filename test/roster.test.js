@@ -163,3 +163,15 @@ test('off-stage results name a different pseudonym per prize, and some are withh
   }
   assert.ok(withheld > 0);
 });
+
+test('closing prizes go to first places of the day', () => {
+  for (let seed = 0; seed < 30; seed++) {
+    const plan = generateDayPlan(PROGRAM, seed);
+    assert.ok(plan.president.name && plan.president.tribute);
+    for (const h of plan.honours) {
+      const item = flat(plan).find(i => i.program.comp === h.comp);
+      const first = item.placements.find(p => p.placement === '1');
+      assert.equal(item.entrants.find(e => e.key === first.entrantKey).displayName, h.name);
+    }
+  }
+});

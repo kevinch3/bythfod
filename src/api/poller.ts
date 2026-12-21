@@ -5,7 +5,7 @@
 import { TodoError } from '../core/roster.ts';
 import type { DayPlan, ItemPlan } from '../core/types.ts';
 import type { positionState } from '../core/engine.ts';
-import { MAX_VERDICT_DELAY } from '../core/timeline.ts';
+import { CLOSING, MAX_VERDICT_DELAY } from '../core/timeline.ts';
 import type { BoardRend } from '../render/board.ts';
 import type { Sandbox } from './sandbox.ts';
 
@@ -68,9 +68,11 @@ export function startPolling({ sandbox, config, plan, board, getPosition }: {
   async function tick() {
     if (stopped) return;
     const pos = getPosition();
+    // The closing follows the last awards: keep reading them through it.
+    const current = pos.itemOrdinal === CLOSING ? runningOrder.at(-1) : pos.itemOrdinal;
     const active = !!pos.itemOrdinal && !pos.done;
     try {
-      for (const ordinal of pollWindow(runningOrder, pos.itemOrdinal ?? -1, 4 + MAX_VERDICT_DELAY)) {
+      for (const ordinal of pollWindow(runningOrder, current ?? -1, 4 + MAX_VERDICT_DELAY)) {
         const item = byOrdinal[ordinal] as ItemPlan;
         const works = await sandbox.client.getWorks(item.compId);
         for (const w of works) {

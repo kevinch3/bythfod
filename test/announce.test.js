@@ -24,9 +24,11 @@ test('a ceremony has no number to read out', () => {
 test('the engine asks for an announcement as each item is introduced', () => {
   const st = createEngine(buildTimeline(plan));
   start(st);
+  const first = st.segments.find(s => s.kind === 'intro');
+  st.cursor = st.segments.indexOf(first);
   const fx = [];
   for (let t = 0; t < 2; t += 0.1) fx.push(...step(st, 0.1));
-  assert.deepEqual(fx.filter(e => e.type === 'announce'), [{ type: 'announce', itemOrdinal: st.segments[0].itemOrdinal }]);
+  assert.deepEqual(fx.filter(e => e.type === 'announce'), [{ type: 'announce', itemOrdinal: first.itemOrdinal }]);
 });
 
 test('a verdict is called by number, in the language of its competition', () => {

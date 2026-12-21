@@ -1,7 +1,7 @@
 import type { Note, Synth } from './synth.ts';
 import type { LanguageCode } from '../core/types.ts';
-// The 13 pieces. The note data comes from the original chiptune demo; each line
-// is now played by a sampled instrument, and the recitations are spoken.
+// The note data comes from the original chiptune demo (except the anthem); each
+// line is now played by a sampled instrument, and the recitations are spoken.
 
 /** What the reciters say. Both are public-domain verse, one per programme language. */
 const POEMS: Record<LanguageCode, string> = {
@@ -288,6 +288,27 @@ export const MUSIC: Record<string, (s: Synth, lang?: LanguageCode) => void> = {
       ['G2',4],
       ['G2',2],['D3',2],
     ], bpm, 'violin', 70);
+  },
+  // James James, "Hen Wlad Fy Nhadau" (1856): the chorus, "Gwlad, gwlad".
+  anthemCy(s: Synth): void {
+    const bpm=84;
+    s.track([
+      ['G4',3], ['C5',3],
+      ['G4',1],['E4',1],['C4',1], ['C4',1],['B3',1],['C4',1],
+      ['D4',2],['G4',1],
+      ['G4',2],['E4',.5],['F4',.5], ['G4',2],['C5',1],
+      ['C5',2],['A4',.5],['B4',.5], ['C5',2],['A4',1],
+      ['G4',1],['E4',1],['C4',1], ['D4',1],['E4',1],['D4',1],
+      ['C4',6],
+    ], bpm, 'choir_aahs', 90);
+    s.track([
+      ['E4',3],['G4',3],['E4',3],['G3',3],['B3',3],
+      ['E4',3],['E4',3],['F4',3],['F4',3],['E4',3],['B3',3],['G3',6],
+    ], bpm, 'voice_oohs', 60);
+    s.track([
+      ['C3',3],['C3',3],['C3',3],['C3',3],['G2',3],
+      ['C3',3],['C3',3],['F2',3],['F2',3],['C3',3],['G2',3],['C3',6],
+    ], bpm, 'choir_aahs', 78);
   },
   ceremoni(s: Synth): void {
     const bpm = 108;

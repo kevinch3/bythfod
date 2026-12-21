@@ -4,17 +4,17 @@
 import { CONFIG } from './config.ts';
 import type { DayPlan, ItemPlan } from './core/types.ts';
 import type { Announcement } from './core/announce.ts';
-import type { Segment } from './core/timeline.ts';
+import type { Rite, Segment } from './core/timeline.ts';
 import type { Sandbox } from './api/sandbox.ts';
 import { PROGRAM } from './core/program.ts';
 import { generateDayPlan } from './core/roster.ts';
-import { buildTimeline } from './core/timeline.ts';
+import { buildTimeline, OPENING } from './core/timeline.ts';
 import { makeRng } from './core/rng.ts';
 import * as E from './core/engine.ts';
 import { TemplateFeedbackGenerator, generateWithTimeout } from './core/feedback.ts';
 import { Synth } from './render/synth.ts';
 import { MUSIC, SPEECH_LANG } from './render/music.ts';
-import { announcement, offstageResult, verdictCall } from './core/announce.ts';
+import { announcement, offstageResult, riteLine, verdictCall } from './core/announce.ts';
 import { StageRend } from './render/stage.ts';
 import { JuryRend, judgeFor } from './render/jury.ts';
 import { BoardRend } from './render/board.ts';
@@ -63,6 +63,7 @@ function interpret(effects: E.Effect[]): void {
       case 'announce': handleAnnounce(fx.itemOrdinal, announcement); break;
       case 'recall': handleAnnounce(fx.itemOrdinal, verdictCall); break;
       case 'bulletin': handleBulletin(fx.offstageIdx); break;
+      case 'rite': handleRite(fx.rite, fx.honourIdx); break;
       case 'speak': handleSpeak(fx.itemOrdinal); break;
       case 'award': handleAward(fx.itemOrdinal); break;
     }
@@ -75,6 +76,11 @@ function handleAnnounce(ordinal: number, line: (item: ItemPlan) => Announcement)
   if (!item || engine.speed > 1) return;
   const { text, lang } = line(item);
   synth.say(text, { lang: SPEECH_LANG[lang] });
+}
+
+function handleRite(rite: Rite, honourIdx?: number): void {
+  const line = plan && riteLine(rite, plan, honourIdx);
+  if (line && engine.speed <= 1) synth.say(line.text, { lang: SPEECH_LANG[line.lang] });
 }
 
 function handleBulletin(offstageIdx: number): void {
@@ -197,6 +203,8 @@ function loop(now: number): void {
   if (item && pos.segKind && engine.started) {
     updateSubtitles(pos, item);
     updateAwardCaption(pos, sSt, item);
+  } else if (engine.started) {
+    updateRite();
   }
   requestAnimationFrame(loop);
 }
@@ -215,6 +223,31 @@ function updateDeliberating(): void {
   hud.markDeliberating(ordinals);
 }
 
+// The opening and closing have no programme item: their captions come from the plan.
+function updateRite(): void {
+  const seg = engine.segments[engine.cursor];
+  if (!plan || !seg) return;
+  const key = `rite:${engine.cursor}`;
+  if (key === prevSegKey) return;
+  prevSegKey = key;
+  const opening = seg.itemOrdinal === OPENING;
+  hud.setName(opening ? 'Agoriad, apertura' : 'Diweddglo, cierre');
+  hud.setSub(PROGRAM.edition);
+  $lt.hidden = !seg.rite;
+  if (!seg.rite) return;
+  const honour = plan.honours[seg.honourIdx ?? -1];
+  const [tag, name, info] = {
+    welcome: ['Croeso', PROGRAM.festival, PROGRAM.venue],
+    tribute: ['Preside', plan.president.name, plan.president.tribute],
+    honour: ['Premio', honour?.name ?? '', `${honour?.title}. Ganó la Comp. ${honour?.comp}: ${honour?.compLabel}`],
+    farewell: ['Diolch', 'Hasta el próximo eisteddfod', PROGRAM.venue],
+    anthem: ['Himno', 'Hen Wlad Fy Nhadau', 'Himno galés. Evan James y James James, 1856'],
+  }[seg.rite] as [string, string, string];
+  $('lt-tag').textContent = tag;
+  $('lt-name').textContent = name;
+  $('lt-info').textContent = info;
+}
+
 let prevSegKey = '';
 function updateSubtitles(pos: ReturnType<typeof E.positionState>, item: ItemPlan): void {
   const seg = engine.segments[engine.cursor];
@@ -231,6 +264,7 @@ function updateSubtitles(pos: ReturnType<typeof E.positionState>, item: ItemPlan
       return `En escena: ${item.entrants[seg?.entrantIdx ?? 0]?.displayName ?? ''}`;
     },
     applause: 'Cymeradwyaeth, aplausos',
+    rite: '',
     bulletin: 'Mientras se acomodan: resultados fuera de escena',
     recall: 'El jurado tiene su veredicto',
     adjudicate: 'Beirniadaeth: habla el jurado',

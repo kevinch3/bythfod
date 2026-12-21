@@ -1,4 +1,5 @@
-import type { ItemPlan, LanguageCode, OffstageResult } from './types.ts';
+import type { Rite } from './timeline.ts';
+import type { DayPlan, ItemPlan, LanguageCode, OffstageResult } from './types.ts';
 // What the announcer says as an item takes the stage. Pure module: main.ts
 // hands the result to the speech synthesiser.
 
@@ -41,4 +42,21 @@ export function offstageResult({ comp, label, language: lang, prizes }: Offstage
   if (!first) return { text: `${intro} ${lang === 'cy' ? 'Neb yn deilwng.' : 'Premio desierto.'}`, lang };
   const prize = lang === 'cy' ? `Gwobr gyntaf i ${first.pseudonym}, sef` : `Primer premio para ${first.pseudonym}, que es`;
   return { text: `${intro} ${prize} ${first.name}.`, lang };
+}
+
+/** What the hosts say at each beat of the opening and closing; null when they let the music speak. */
+export function riteLine(rite: Rite, { president, honours }: DayPlan, honourIdx = 0): Announcement | null {
+  switch (rite) {
+    case 'welcome':
+      return { text: 'Croeso, bienvenidas y bienvenidos al Eisteddfod Bythfod. Damos comienzo a la jornada.', lang: 'es' };
+    case 'tribute':
+      return { text: `Preside esta jornada ${president.name}, ${president.tribute}. Diolch o galon.`, lang: 'es' };
+    case 'honour': {
+      const h = honours[honourIdx];
+      return h ? { text: `${h.title}: ${h.name}.`, lang: 'es' } : null;
+    }
+    case 'farewell':
+      return { text: 'Gracias por acompañarnos. De pie para el himno galés.', lang: 'es' };
+    case 'anthem': return null;
+  }
 }
