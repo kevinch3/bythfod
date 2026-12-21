@@ -19,12 +19,14 @@ export interface StageDirection {
 
 /** One beat of the show. `dur` is seconds at speed 1. */
 export interface Segment {
-  kind: 'intro' | 'perform' | 'applause' | 'recall' | 'adjudicate' | 'award' | 'ceremony';
+  kind: 'intro' | 'bulletin' | 'perform' | 'applause' | 'recall' | 'adjudicate' | 'award' | 'ceremony';
   itemOrdinal: number;
   sessionId: string;
   dur: number;
   stage: StageDirection;
   entrantIdx?: number;
+  /** Bulletins only: which of the plan's off-stage results is read. */
+  offstageIdx?: number;
   music?: string;
   banner?: string;
 }
@@ -92,6 +94,14 @@ export function buildTimeline(dayPlan: DayPlan): Segment[] {
   const timelineRng = root.split('timeline');
   // Its own stream, so when a verdict lands never changes what is performed.
   const verdictRng = root.split('verdicts');
+  // Off-stage results are spread over the day, one per gap. Never in the first:
+  // the show opens with a performance.
+  const competing = dayPlan.sessions.flatMap(s => s.items).filter(i => i.program.kind !== 'ceremony');
+  const bulletinAt = new Map(
+    root.split('bulletins').shuffle(competing.slice(1).map(i => i.ordinal))
+      .slice(0, dayPlan.offstage.length)
+      .map((ordinal, offstageIdx) => [ordinal, offstageIdx]),
+  );
   const segments: Segment[] = [];
 
   for (const session of dayPlan.sessions) {
@@ -118,6 +128,12 @@ export function buildTimeline(dayPlan: DayPlan): Segment[] {
       }
 
       segments.push({ ...base, kind: 'intro', dur: 4, banner, stage: { actType: 'announcer', n: 2, spotMode: 'announcer' } });
+
+      // While the first performers settle in, the hosts read an off-stage result.
+      const offstageIdx = bulletinAt.get(item.ordinal);
+      if (offstageIdx !== undefined) {
+        segments.push({ ...base, kind: 'bulletin', offstageIdx, dur: 8, stage: { actType: 'announcer', n: 2, spotMode: 'announcer' } });
+      }
 
       item.entrants.forEach((entrant: Entrant, entrantIdx: number) => {
         const music = rng.pick(MUSIC_BY_KIND[kind as keyof typeof MUSIC_BY_KIND] ?? MUSIC_BY_KIND.solo);

@@ -87,8 +87,11 @@ export class Hud {
         return `<div class="prog-item" data-ord="${item.ordinal}">` +
           `<span class="prog-state"></span><span class="prog-tag">${tag}</span> ${item.program.label}</div>`;
       }).join('')
-    ).join('');
-    drawer.querySelectorAll<HTMLElement>('.prog-item').forEach(el => {
+    ).join('') +
+      `<div class="prog-session">Fuera de escena, resultados que se leen entre actos</div>` +
+      plan.offstage.map(c => `<div class="prog-item offstage" data-off="${c.comp}">` +
+        `<span class="prog-state"></span><span class="prog-tag">${c.comp}</span> ${c.label}</div>`).join('');
+    drawer.querySelectorAll<HTMLElement>('.prog-item[data-ord]').forEach(el => {
       el.onclick = () => this.h.onJump(Number(el.dataset.ord));
     });
   }
@@ -98,6 +101,11 @@ export class Hud {
   markAwarded(ordinal: number, desierto = false): void {
     const el = this.$('progList').querySelector(`[data-ord="${ordinal}"] .prog-state`);
     if (el) { el.textContent = desierto ? '–' : '✓'; el.classList.add('done'); }
+  }
+
+  markOffstageRead(comp: number, desierto: boolean): void {
+    const el = this.$('progList').querySelector(`[data-off="${comp}"] .prog-state`);
+    if (el) el.textContent = desierto ? '–' : '✓';
   }
 
   /** Mark the items waiting for a verdict; the rest keep their award mark. */

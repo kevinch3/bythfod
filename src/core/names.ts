@@ -33,8 +33,16 @@ const TEMPLATES = {
   cydadrodd: ['Parti Cydadrodd {place}', 'Lleisiau {place}'],
 };
 
+// How entrants sign work that is judged unseen.
+const PSEUDONYMS = [
+  'Bruma', 'Gwylan', 'Raíz', 'Machlud', 'Coirón', 'Eira Mân', 'Farolito', 'Dryw Bach',
+  'Marea Baja', 'Hen Esgid', 'Calafate', 'Seren Fôr', 'Viento Sur', 'Tylluan', 'Hilandera', 'Carreg Wen',
+];
+
 export function makeNameGen(rng: Rng) {
   return {
+    /** `n` different pseudonyms. */
+    pseudonyms(n: number): string[] { return rng.shuffle(PSEUDONYMS).slice(0, n); },
     person() {
       return { name: rng.pick(GIVEN), surname: rng.pick(SURNAMES) };
     },

@@ -1,4 +1,4 @@
-import type { ItemPlan } from '../core/types.ts';
+import type { ItemPlan, OffstageResult } from '../core/types.ts';
 // Results renderer: the footer's next / last-result lines and the drawer's
 // winners list. Queries the whole page; re-renders only on change.
 const PLACE_TAG = { 1: '1af', 2: '2il', 3: '3ydd', mencion: 'Mención' };
@@ -40,13 +40,25 @@ export class BoardRend {
   }
 
   addWinner({ workId, placement, displayName, item }: WinnerRow): void {
-    const id = `bw-${workId}`;
+    const comp = item.program.kind === 'ceremony' ? item.program.label : `Comp. ${item.program.comp}: ${item.program.label}`;
+    this._addRow(`bw-${workId}`, placement, displayName, comp);
+  }
+
+  /** An off-stage result: every prize, last to first, so the first ends on top. */
+  addOffstage({ comp, label, theme, prizes }: OffstageResult): void {
+    const what = `Comp. ${comp}: ${label}, «${theme}»`;
+    if (!prizes.length) this._addRow(`bw-fuera-${comp}`, '', 'Desierto', what);
+    for (const p of prizes.slice().reverse()) {
+      this._addRow(`bw-fuera-${comp}-${p.pseudonym.replace(/\W/g, '')}`, p.placement, `${p.name} («${p.pseudonym}»)`, what);
+    }
+  }
+
+  private _addRow(id: string, placement: string, displayName: string, comp: string): void {
     if (this.$(`#${id}`)) return;
     const el = document.createElement('div');
     el.id = id;
     el.className = `b-winner p${placement}`;
-    const tag = PLACE_TAG[placement as keyof typeof PLACE_TAG] ?? placement ?? '·';
-    const comp = item.program.kind === 'ceremony' ? item.program.label : `Comp. ${item.program.comp}: ${item.program.label}`;
+    const tag = PLACE_TAG[placement as keyof typeof PLACE_TAG] ?? (placement || '–');
     el.innerHTML = `<span class="place"></span><span><span class="who"></span><span class="comp"></span></span>`;
     (el.querySelector('.place') as HTMLElement).textContent = tag;
     (el.querySelector('.who') as HTMLElement).textContent = displayName;

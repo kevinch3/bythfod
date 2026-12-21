@@ -7,7 +7,7 @@
 // item's winners, never changes anyone's name or a neighbouring item's cast.
 import { makeRng } from './rng.ts';
 import type {
-  DayPlan, Entrant, ItemPlan, Placement, PlacementDraw, PlacementResult, Program, ProgramItem, Rng,
+  DayPlan, Entrant, ItemPlan, OffstageComp, OffstageResult, Placement, PlacementDraw, PlacementResult, Program, ProgramItem, Rng,
 } from './types.ts';
 import { makeNameGen } from './names.ts';
 
@@ -129,7 +129,32 @@ export function generateDayPlan(
     };
   }
 
-  return { seed, sessions };
+  const offstageRng = root.split('offstage');
+  const offstage = (program.offstage ?? []).map(c => judgeOffstage(c, offstageRng.split(`comp${c.comp}`)));
+
+  return { seed, sessions, offstage };
+}
+
+/** About one off-stage prize in twelve is withheld, as in the 2008–2010 results. */
+const WITHHELD = 0.08;
+
+function judgeOffstage(comp: OffstageComp, rng: Rng): OffstageResult {
+  const works = rng.int(2, 9);
+  if (rng.chance(WITHHELD)) return { ...comp, works, prizes: [] };
+
+  const gen = makeNameGen(rng.split('names'));
+  // The jury only ranks a shortlist, the size drawPlacements is written for.
+  const shortlist = gen.pseudonyms(Math.min(works, 5));
+  const drawn = orTodoFallback(
+    () => drawPlacements(shortlist, rng.split('placements')),
+    () => fallbackPlacements(shortlist),
+  );
+  if (drawn === 'desierto') return { ...comp, works, prizes: [] };
+  const prizes = drawn.map(({ entrantKey, placement }) => {
+    const { name, surname } = gen.person();
+    return { placement, pseudonym: entrantKey, name: `${name} ${surname}` };
+  });
+  return { ...comp, works, prizes };
 }
 
 /** Re-roll one item's winners with a fresh stream (nonce bumps per redraw). */

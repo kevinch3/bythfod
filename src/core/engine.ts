@@ -5,7 +5,7 @@ import type { Segment } from './timeline.ts';
 // object and returns effects (data) for main.js to interpret:
 //   {type:'music', piece} {type:'silence'} {type:'noise'}
 //   {type:'award', itemOrdinal} {type:'speak', itemOrdinal} {type:'announce', itemOrdinal}
-//   {type:'recall', itemOrdinal}
+//   {type:'recall', itemOrdinal} {type:'bulletin', offstageIdx}
 // An item's performances and its verdict are separate runs of segments: other
 // items play in between (see timeline.ts).
 const FADE_IN = 1.4, FADE_IN_VISUAL = 1.1, FADE_OUT = 1.1, FADE_OUT_VISUAL = 0.9;
@@ -19,6 +19,8 @@ export type Effect =
   | { type: 'announce'; itemOrdinal: number }
   /** The announcer calls an earlier item back for its verdict. */
   | { type: 'recall'; itemOrdinal: number }
+  /** The announcer reads an off-stage result; it joins the winners list. */
+  | { type: 'bulletin'; offstageIdx: number }
   /** Record this item's results — main.ts calls sandbox.award(). */
   | { type: 'award'; itemOrdinal: number }
   /** Ask for jury lines for this item; they arrive via setJuryLines(). */
@@ -73,6 +75,7 @@ function enterSegment(st: EngineState): Effect[] {
   const s = seg(st);
   switch (s.kind) {
     case 'intro': return [{ type: 'silence' }, { type: 'announce', itemOrdinal: s.itemOrdinal }];
+    case 'bulletin': return [{ type: 'silence' }, { type: 'bulletin', offstageIdx: s.offstageIdx ?? 0 }];
     case 'recall': return [{ type: 'silence' }, { type: 'recall', itemOrdinal: s.itemOrdinal }];
     case 'perform': return [{ type: 'music', piece: s.music }];
     case 'applause': return [{ type: 'silence' }, { type: 'noise' }];
@@ -220,6 +223,7 @@ export function stageState(st: EngineState): StageView {
   const stage = s.stage;
   switch (s.kind) {
     case 'intro':
+    case 'bulletin':
     case 'recall':
       return { ...base, actType: stage.actType, n: stage.n, spotMode: stage.spotMode, phase: 'announcing', overlay: 0 };
     case 'perform':
@@ -252,7 +256,7 @@ export function juryState(st: EngineState) {
   const s = seg(st);
   const line = st.lines[st.lineIdx] ?? '';
   switch (s.kind) {
-    case 'intro': case 'recall': case 'perform': case 'applause':
+    case 'intro': case 'bulletin': case 'recall': case 'perform': case 'applause':
       return { mode: 'listening', line: '', lineT: 0 };
     case 'adjudicate':
       return { mode: 'speaking', line, lineT: st.lineClock };

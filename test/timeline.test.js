@@ -22,7 +22,7 @@ test('covers every item in running order', () => {
 
 test('a competitive item expands to intro, per-entrant perform+applause, recall, adjudicate, award, final applause', () => {
   const item = items.find(i => i.program.kind !== 'ceremony');
-  const segs = byItem(item.ordinal);
+  const segs = byItem(item.ordinal).filter(s => s.kind !== 'bulletin');
   const kinds = segs.map(s => s.kind);
   const expected = ['intro'];
   item.entrants.forEach(() => expected.push('perform', 'applause'));
@@ -112,5 +112,18 @@ test('verdictDelay stays within its contract', () => {
   for (let i = 0; i < 200; i++) {
     const d = verdictDelay(rng);
     assert.ok(Number.isInteger(d) && d >= 1 && d <= MAX_VERDICT_DELAY);
+  }
+});
+
+test('every off-stage result is read once, between an introduction and its performance', () => {
+  for (const { day, segs } of days) {
+    const read = segs.filter(s => s.kind === 'bulletin').map(s => s.offstageIdx);
+    assert.deepEqual(read.toSorted((a, b) => a - b), day.offstage.map((_, i) => i));
+    segs.forEach((s, i) => {
+      if (s.kind !== 'bulletin') return;
+      assert.equal(segs[i - 1].kind, 'intro');
+      assert.equal(segs[i + 1].kind, 'perform');
+      assert.ok(i > 1, 'the show opens with a performance');
+    });
   }
 });

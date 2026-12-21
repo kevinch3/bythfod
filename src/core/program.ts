@@ -81,4 +81,19 @@ export const PROGRAM: Program = {
       ],
     },
   ],
+  // Judged beforehand; the hosts read these results between acts.
+  offstage: [
+    { comp: 80, label: 'Tejido', theme: 'Manta para el viento', language: 'es' },
+    { comp: 81, label: 'Coginio', theme: 'Teisen y Felin', language: 'cy' },
+    { comp: 82, label: 'Fotografía', theme: 'Luz sobre la meseta', language: 'es' },
+    { comp: 83, label: 'Stori fer', theme: 'Y Goleudy Olaf', language: 'cy' },
+    { comp: 84, label: 'Tiro con arco', theme: 'Arco tradicional', language: 'es' },
+    { comp: 85, label: 'Cerámica', theme: 'Vasija del faro', language: 'es' },
+    { comp: 86, label: 'Cyfieithu', theme: 'Llythyr o Borth Awel', language: 'cy' },
+    { comp: 87, label: 'Dulce casero', theme: 'Dulce de calafate', language: 'es' },
+    { comp: 88, label: 'Microrrelato', theme: 'La última lancha', language: 'es' },
+    { comp: 89, label: 'Gwaith coed', theme: 'Llwy garu', language: 'cy' },
+    { comp: 90, label: 'Acuarela', theme: 'Invierno en la bahía', language: 'es' },
+    { comp: 91, label: 'Bordado', theme: 'Aves de la costa', language: 'es' },
+  ],
 };

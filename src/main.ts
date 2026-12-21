@@ -14,7 +14,7 @@ import * as E from './core/engine.ts';
 import { TemplateFeedbackGenerator, generateWithTimeout } from './core/feedback.ts';
 import { Synth } from './render/synth.ts';
 import { MUSIC, SPEECH_LANG } from './render/music.ts';
-import { announcement, verdictCall } from './core/announce.ts';
+import { announcement, offstageResult, verdictCall } from './core/announce.ts';
 import { StageRend } from './render/stage.ts';
 import { JuryRend, judgeFor } from './render/jury.ts';
 import { BoardRend } from './render/board.ts';
@@ -62,6 +62,7 @@ function interpret(effects: E.Effect[]): void {
       case 'noise': synth.applause(5.5); break;
       case 'announce': handleAnnounce(fx.itemOrdinal, announcement); break;
       case 'recall': handleAnnounce(fx.itemOrdinal, verdictCall); break;
+      case 'bulletin': handleBulletin(fx.offstageIdx); break;
       case 'speak': handleSpeak(fx.itemOrdinal); break;
       case 'award': handleAward(fx.itemOrdinal); break;
     }
@@ -73,6 +74,17 @@ function handleAnnounce(ordinal: number, line: (item: ItemPlan) => Announcement)
   // Faster than real time the intro is over before a sentence is: stay quiet.
   if (!item || engine.speed > 1) return;
   const { text, lang } = line(item);
+  synth.say(text, { lang: SPEECH_LANG[lang] });
+}
+
+function handleBulletin(offstageIdx: number): void {
+  const result = plan?.offstage[offstageIdx];
+  if (!result) return;
+  // Decided by the sim, not the API: these go to the board in both modes.
+  board.addOffstage(result);
+  hud.markOffstageRead(result.comp, !result.prizes.length);
+  if (engine.speed > 1) return;
+  const { text, lang } = offstageResult(result);
   synth.say(text, { lang: SPEECH_LANG[lang] });
 }
 
@@ -219,6 +231,7 @@ function updateSubtitles(pos: ReturnType<typeof E.positionState>, item: ItemPlan
       return `En escena: ${item.entrants[seg?.entrantIdx ?? 0]?.displayName ?? ''}`;
     },
     applause: 'Cymeradwyaeth, aplausos',
+    bulletin: 'Mientras se acomodan: resultados fuera de escena',
     recall: 'El jurado tiene su veredicto',
     adjudicate: 'Beirniadaeth: habla el jurado',
     award: 'Gwobrau, entrega de premios',
@@ -236,7 +249,7 @@ function updateLowerThird(
   item: ItemPlan,
   seg: Segment | undefined,
 ): void {
-  const show = ['perform', 'ceremony', 'recall', 'adjudicate'].includes(pos.segKind ?? '');
+  const show = ['perform', 'ceremony', 'bulletin', 'recall', 'adjudicate'].includes(pos.segKind ?? '');
   $lt.hidden = !show;
   if (!show) return;
 
@@ -245,6 +258,17 @@ function updateLowerThird(
     $('lt-tag').textContent = 'Seremoni';
     $('lt-name').textContent = poet?.displayName ?? '';
     $('lt-info').textContent = item.program.label;
+    return;
+  }
+
+  if (pos.segKind === 'bulletin') {
+    const result = plan?.offstage[seg?.offstageIdx ?? -1];
+    if (!result) { $lt.hidden = true; return; }
+    const first = result.prizes.find(p => p.placement === '1');
+    $('lt-tag').textContent = result.label;
+    $('lt-name').textContent = first ? first.name : 'Premio desierto';
+    $('lt-info').textContent = (first ? `Primer premio, «${first.pseudonym}». ` : '')
+      + `Comp. ${result.comp}: «${result.theme}», ${result.works} trabajos`;
     return;
   }
 

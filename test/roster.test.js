@@ -149,3 +149,17 @@ test('day plan keeps ceremonies pinned at printed slots 6 and 12 while others mo
     s3(seed).map(i => i.ordinal).join(',') !== s3(999999).map(i => i.ordinal).join(','));
   assert.ok(moved, 'session order never varies across seeds — shuffle not applied');
 });
+
+test('off-stage results name a different pseudonym per prize, and some are withheld', () => {
+  let withheld = 0;
+  for (let seed = 0; seed < 60; seed++) {
+    const { offstage } = generateDayPlan(PROGRAM, seed);
+    assert.equal(offstage.length, PROGRAM.offstage.length);
+    for (const r of offstage) {
+      assert.ok(r.prizes.length <= r.works);
+      assert.equal(new Set(r.prizes.map(p => p.pseudonym)).size, r.prizes.length);
+      if (!r.prizes.length) withheld += 1;
+    }
+  }
+  assert.ok(withheld > 0);
+});

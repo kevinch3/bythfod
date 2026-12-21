@@ -44,11 +44,24 @@ export interface ProgramSession {
   items: ProgramItem[];
 }
 
+/**
+ * A competition judged before the day: writing, crafts, cooking, archery.
+ * Nobody performs it; the hosts read its result between two acts.
+ */
+export interface OffstageComp {
+  comp: number;
+  /** What was made or done, as the host says it: "Tejido", "Cocina". */
+  label: string;
+  theme: string;
+  language: LanguageCode;
+}
+
 export interface Program {
   festival: string;
   edition: string;
   venue: string;
   sessions: ProgramSession[];
+  offstage: OffstageComp[];
 }
 
 /** A person, when the entrant is an individual. */
@@ -93,8 +106,24 @@ export interface PlanSession {
   items: ItemPlan[];
 }
 
+/** One prize in an off-stage competition; entries are signed with a pseudonym. */
+export interface OffstagePrize {
+  placement: Placement;
+  pseudonym: string;
+  name: string;
+}
+
+/** An off-stage competition with its result already decided. */
+export interface OffstageResult extends OffstageComp {
+  /** How many entries were sent in. */
+  works: number;
+  /** Empty when the prize was withheld. */
+  prizes: OffstagePrize[];
+}
+
 /** A whole festival day, derived deterministically from a seed. */
 export interface DayPlan {
   seed: number;
   sessions: PlanSession[];
+  offstage: OffstageResult[];
 }

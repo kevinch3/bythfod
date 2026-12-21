@@ -167,6 +167,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--teal); outl
   cursor: pointer;
 }
 .prog-item:hover { color: var(--ink); }
+.prog-item.offstage { cursor: default; color: var(--mute); }
 .prog-item.now { color: var(--ink); font-weight: 600; }
 .prog-item.now .prog-tag { color: var(--teal); }
 .prog-tag { font: 600 17px var(--display); }

@@ -17,7 +17,9 @@ Tres piezas:
    agranda durante la devolución y el anuncio de premios. Como en los
    eisteddfodau reales, el veredicto llega tarde: el jurado resuelve mientras
    se presentan entre una y tres competencias más, y lo lee en un intervalo
-   (`verdictDelay` en `core/timeline.ts`).
+   (`verdictDelay` en `core/timeline.ts`). Entre acto y acto también se leen
+   los resultados de competencias fuera de escena (tejido, cocina, arquería);
+   los decide la sim y no viajan a la API.
 3. **Resultados** — la barra inferior muestra qué sigue y el último resultado;
    PROGRAMA abre el orden del día y los ganadores *confirmados por la base de
    datos* (el POST del premio viaja a SQLite y vuelve por polling ≤3 s).

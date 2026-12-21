@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { announcement, verdictCall } from '../src/core/announce.ts';
+import { announcement, offstageResult, verdictCall } from '../src/core/announce.ts';
 import { PROGRAM } from '../src/core/program.ts';
 import { generateDayPlan } from '../src/core/roster.ts';
 import { createEngine, start, step } from '../src/core/engine.ts';
@@ -34,4 +34,11 @@ test('a verdict is called by number, in the language of its competition', () => 
   const cy = items.find(i => i.program.language === 'cy' && i.program.comp != null);
   assert.deepEqual(verdictCall(es), { text: `Veredicto de la competencia ${es.program.comp}.`, lang: 'es' });
   assert.deepEqual(verdictCall(cy), { text: `Beirniadaeth cystadleuaeth ${cy.program.comp}.`, lang: 'cy' });
+});
+
+test('an off-stage result names the first prize, or says it was withheld', () => {
+  const base = { comp: 80, label: 'Tejido', theme: 'x', language: 'es', works: 3 };
+  const prizes = [{ placement: '1', pseudonym: 'Bruma', name: 'Nia Pugh' }];
+  assert.equal(offstageResult({ ...base, prizes }).text, 'Competencia 80, Tejido. Primer premio para Bruma, que es Nia Pugh.');
+  assert.equal(offstageResult({ ...base, prizes: [] }).text, 'Competencia 80, Tejido. Premio desierto.');
 });
