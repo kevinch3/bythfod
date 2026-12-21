@@ -104,6 +104,8 @@ export interface ItemPlan {
   program: ProgramItem;
   entrants: Entrant[];
   placements: PlacementResult;
+  /** Held before the day: how many were heard. `entrants` are the ones who got through. */
+  prelim?: { heard: number };
 }
 
 export interface PlanSession {

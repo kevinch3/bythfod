@@ -88,3 +88,13 @@ export function mishapLine(mishap: Mishap['kind'], name: string, lang: LanguageC
   };
   return { text: lines[mishap][lang], lang };
 }
+
+/** Who got through the preliminary round, in the order they will perform. */
+export function prelimLine({ entrants, prelim, program: { language: lang } }: ItemPlan): Announcement {
+  const names = entrants.map(e => e.displayName);
+  const list = `${names.slice(0, -1).join(', ')} ${lang === 'cy' ? 'a' : 'y'} ${names.at(-1)}`;
+  const text = lang === 'cy'
+    ? `Rhagbrawf: ${prelim?.heard} yn cystadlu. Ar y llwyfan: ${list}.`
+    : `En la preliminar se presentaron ${prelim?.heard}. Llegan al escenario ${list}.`;
+  return { text, lang };
+}

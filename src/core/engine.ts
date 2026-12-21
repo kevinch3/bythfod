@@ -23,6 +23,8 @@ export type Effect =
   | { type: 'bulletin'; offstageIdx: number }
   /** The hosts call the hidden winner by pseudonym. */
   | { type: 'summon'; itemOrdinal: number; call: number }
+  /** The hosts say who got through the preliminary round. */
+  | { type: 'prelim'; itemOrdinal: number }
   /** Something went wrong and the hosts explain it. */
   | { type: 'mishap'; mishap: Mishap['kind']; itemOrdinal: number; entrantIdx: number }
   /** A beat of the opening or the closing: the hosts say its line. */
@@ -90,6 +92,7 @@ function enterSegment(st: EngineState): Effect[] {
         ...(s.music ? [{ type: 'music', piece: s.music } as const] : []),
       ];
     case 'summon': return [{ type: 'silence' }, { type: 'summon', itemOrdinal: s.itemOrdinal, call: s.call ?? 1 }];
+    case 'prelim': return [{ type: 'silence' }, { type: 'prelim', itemOrdinal: s.itemOrdinal }];
     case 'mishap':
       if (!s.mishap) return [];
       return [{ type: 'silence' }, { type: 'mishap', mishap: s.mishap, itemOrdinal: s.itemOrdinal, entrantIdx: s.entrantIdx ?? 0 }];
@@ -259,6 +262,7 @@ export function stageState(st: EngineState): StageView {
       return { ...base, actType: stage.actType, n: stage.n, spotMode: stage.spotMode, phase: 'performing', overlay: 0, actT: st.timer };
     case 'intro':
     case 'bulletin':
+    case 'prelim':
     case 'summon':
     case 'recall':
       return { ...base, actType: stage.actType, n: stage.n, spotMode: stage.spotMode, phase: 'announcing', overlay: 0 };
@@ -292,7 +296,7 @@ export function juryState(st: EngineState) {
   const s = seg(st);
   const line = st.lines[st.lineIdx] ?? '';
   switch (s.kind) {
-    case 'intro': case 'bulletin': case 'recall': case 'perform': case 'applause': case 'mishap':
+    case 'intro': case 'bulletin': case 'recall': case 'perform': case 'applause': case 'mishap': case 'prelim':
       return { mode: 'listening', line: '', lineT: 0 };
     case 'adjudicate':
       return { mode: 'speaking', line, lineT: st.lineClock };

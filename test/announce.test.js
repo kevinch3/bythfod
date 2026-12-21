@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { announcement, mishapLine, offstageResult, summonLine, verdictCall } from '../src/core/announce.ts';
+import { announcement, mishapLine, offstageResult, prelimLine, summonLine, verdictCall } from '../src/core/announce.ts';
 import { PROGRAM } from '../src/core/program.ts';
 import { generateDayPlan } from '../src/core/roster.ts';
 import { createEngine, start, step } from '../src/core/engine.ts';
@@ -56,5 +56,14 @@ test('every mishap has a line in both languages', () => {
     const [es, cy] = ['es', 'cy'].map(lang => mishapLine(kind, 'Nia Pugh', lang));
     assert.notEqual(es.text, cy.text);
     if (kind !== 'mic') for (const l of [es, cy]) assert.match(l.text, /Nia Pugh/);
+  }
+});
+
+test('the preliminary result says how many were heard and names everyone who got through', () => {
+  for (const item of items.filter(i => i.prelim)) {
+    const { text, lang } = prelimLine(item);
+    assert.equal(lang, item.program.language);
+    assert.ok(text.includes(String(item.prelim.heard)));
+    for (const e of item.entrants) assert.ok(text.includes(e.displayName));
   }
 });

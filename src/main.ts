@@ -15,7 +15,7 @@ import { TemplateFeedbackGenerator, generateWithTimeout } from './core/feedback.
 import { Synth } from './render/synth.ts';
 import { HYMNS } from './render/hymns.ts';
 import { MUSIC, notesUsed, SONGS, SPEECH_LANG } from './render/music.ts';
-import { announcement, mishapLine, offstageResult, riteLine, summonLine, verdictCall } from './core/announce.ts';
+import { announcement, mishapLine, offstageResult, prelimLine, riteLine, summonLine, verdictCall } from './core/announce.ts';
 import { Captions } from './render/captions.ts';
 import { StageRend } from './render/stage.ts';
 import { JuryRend, judgeFor } from './render/jury.ts';
@@ -80,6 +80,7 @@ function interpret(effects: E.Effect[]): void {
         if (pseudonym) hostSays(summonLine(pseudonym, fx.call));
         break;
       }
+      case 'prelim': handleAnnounce(fx.itemOrdinal, prelimLine); break;
       case 'mishap': {
         const item = itemsByOrdinal[fx.itemOrdinal];
         const name = item?.entrants[fx.entrantIdx]?.displayName;
@@ -320,6 +321,7 @@ function updateSubtitles(pos: ReturnType<typeof E.positionState>, item: ItemPlan
     recall: 'El jurado tiene su veredicto',
     adjudicate: 'Beirniadaeth: habla el jurado',
     award: 'Gwobrau, entrega de premios',
+    prelim: 'Rhagbrawf, resultado de la preliminar',
     mishap: 'Un pequeño imprevisto',
     summon: 'Se busca a quien ganó, en algún lugar de la sala',
     rise: 'Ya sabemos quién es',
@@ -337,7 +339,7 @@ function updateLowerThird(
   item: ItemPlan,
   seg: Segment | undefined,
 ): void {
-  const show = ['perform', 'ceremony', 'summon', 'rise', 'mishap', 'bulletin', 'recall', 'adjudicate'].includes(pos.segKind ?? '');
+  const show = ['perform', 'ceremony', 'summon', 'rise', 'prelim', 'mishap', 'bulletin', 'recall', 'adjudicate'].includes(pos.segKind ?? '');
   $lt.hidden = !show;
   if (!show) return;
 
@@ -375,6 +377,13 @@ function updateLowerThird(
     $('lt-tag').textContent = 'Veredicto';
     $('lt-name').textContent = `Comp. ${item.program.comp}: ${item.program.label}`;
     $('lt-info').textContent = item.entrants.filter(e => !e.absent).map(e => e.displayName).join(', ');
+    return;
+  }
+
+  if (pos.segKind === 'prelim') {
+    $('lt-tag').textContent = 'Preliminar';
+    $('lt-name').textContent = `Pasan ${item.entrants.length} de ${item.prelim?.heard}`;
+    $('lt-info').textContent = item.entrants.map(e => e.displayName).join(', ');
     return;
   }
 
