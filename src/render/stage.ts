@@ -118,7 +118,7 @@ export class StageRend {
       this._buildPerfs(state);
       this.L.spots.dataset.spot = state.actType === 'empty' || !state.actType ? 'none' : state.spotMode || 'center';
       // The risers are for choirs; dances and the ceremony need the open floor.
-      this.L.risers.style.display = ['ceremoni', 'president', 'longways', 'dancer'].includes(state.actType) ? 'none' : '';
+      this.L.risers.style.display = ['ceremoni', 'president', 'poet', 'longways', 'dancer'].includes(state.actType) ? 'none' : '';
     }
 
     // Per-frame animations
@@ -177,6 +177,7 @@ export class StageRend {
       case 'ceremoni':  this._ceremoni(anim);        break;
       case 'announcer': this._announcer();           break;
       case 'president': this._president();           break;
+      case 'poet':      this._poetRises();           break;
       case 'empty':     /* bare dim stage while the jury speaks */ break;
     }
 
@@ -362,6 +363,16 @@ export class StageRend {
   /** Whoever presides, standing before their chair. */
   _president(): void {
     this.L.performers.append(this._prop('throne', 128, 128), this._person(128, 134, 2, 1));
+  }
+
+  /** The hidden winner stands up among the audience. */
+  _poetRises(): void {
+    const poet = this._person(128, 187, 2, 0);
+    this.L.performers.append(poet);
+    this._anims.push((_f, state) => {
+      const p = Math.min(1, (state.actT || 0) / 1.6);
+      poet.style.transform = `translateY(${(1 - p) * (1 - p) * 130}px)`;
+    });
   }
 
   _ceremoni(anim: boolean): void {

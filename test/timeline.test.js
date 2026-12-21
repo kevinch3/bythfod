@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PROGRAM } from '../src/core/program.ts';
 import { generateDayPlan } from '../src/core/roster.ts';
-import { buildTimeline, STAGE_ACTS, OPENING, CLOSING, INTERVAL, MAX_VERDICT_DELAY, verdictDelay } from '../src/core/timeline.ts';
+import { buildTimeline, STAGE_ACTS, OPENING, CLOSING, INTERVAL, MAX_VERDICT_DELAY, MAX_CALLS, verdictDelay } from '../src/core/timeline.ts';
 import { makeRng } from '../src/core/rng.ts';
 import { HYMNS } from '../src/render/hymns.ts';
 import { MUSIC, MUSIC_BY_KIND, SONGS } from '../src/render/music.ts';
@@ -182,4 +182,20 @@ test('the second and third sessions start with a different hymn, sung to its end
       assert.ok(lengths.every(l => Math.abs(l - lengths[0]) < 1e-9 && l < s.dur), s.music);
     }
   }
+});
+
+test('the main ceremony calls its hidden winner one to three times before they stand', () => {
+  const counts = new Set();
+  for (const { day, segs } of days) {
+    const [hidden, ...others] = day.sessions.flatMap(s => s.items).filter(i => i.entrants.some(e => e.pseudonym));
+    assert.equal(hidden.program.ceremony, 'bythfod');
+    assert.equal(others.length, 0);
+    const own = segs.filter(s => s.itemOrdinal === hidden.ordinal);
+    const calls = own.filter(s => s.kind === 'summon').map(s => s.call);
+    counts.add(calls.length);
+    assert.deepEqual(calls, [1, 2, 3].slice(0, calls.length));
+    assert.deepEqual(own.map(s => s.kind), ['intro', ...calls.map(() => 'summon'), 'rise', 'ceremony', 'applause']);
+    assert.equal(segs.filter(s => s.kind === 'summon').length, calls.length);
+  }
+  assert.deepEqual([...counts].sort(), Array.from({ length: MAX_CALLS }, (_, i) => i + 1));
 });

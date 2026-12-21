@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { announcement, offstageResult, verdictCall } from '../src/core/announce.ts';
+import { announcement, offstageResult, summonLine, verdictCall } from '../src/core/announce.ts';
 import { PROGRAM } from '../src/core/program.ts';
 import { generateDayPlan } from '../src/core/roster.ts';
 import { createEngine, start, step } from '../src/core/engine.ts';
@@ -43,4 +43,10 @@ test('an off-stage result names the first prize, or says it was withheld', () =>
   const prizes = [{ placement: '1', pseudonym: 'Bruma', name: 'Nia Pugh' }];
   assert.equal(offstageResult({ ...base, prizes }).text, 'Competencia 80, Tejido. Primer premio para Bruma, que es Nia Pugh.');
   assert.equal(offstageResult({ ...base, prizes: [] }).text, 'Competencia 80, Tejido. Premio desierto.');
+});
+
+test('each call for the hidden winner is worded differently and never gives the name away', () => {
+  const lines = [1, 2, 3].map(call => summonLine('Bruma', call).text);
+  assert.equal(new Set(lines).size, 3);
+  for (const l of lines) assert.match(l, /«Bruma»/);
 });

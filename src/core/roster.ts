@@ -82,6 +82,8 @@ export function generateDayPlan(
   const castRng = root.split('cast');
   const placeRng = root.split('placements');
 
+  const [poet = ''] = makeNameGen(root.split('poet')).pseudonyms(1);
+
   let nextOrdinal = 0;
   const sessions = program.sessions.map((session, si) => {
     const withOrdinal = session.items.map(item => ({ item, ordinal: ++nextOrdinal }));
@@ -105,7 +107,8 @@ export function generateDayPlan(
       const key = `e${ordinal}-${i + 1}`;
       if (item.entrantType === 'IND') {
         const person = gen.person();
-        return { key, displayName: `${person.name} ${person.surname}`, person };
+        const entrant = { key, displayName: `${person.name} ${person.surname}`, person };
+        return item.ceremony === 'bythfod' ? { ...entrant, pseudonym: poet } : entrant;
       }
       // Not every group kind declares a size range; 3-6 is the general default.
       const [lo, hi] = GROUP_SIZES[item.kind as keyof typeof GROUP_SIZES] ?? [3, 6];

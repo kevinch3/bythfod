@@ -15,7 +15,7 @@ import { TemplateFeedbackGenerator, generateWithTimeout } from './core/feedback.
 import { Synth } from './render/synth.ts';
 import { HYMNS } from './render/hymns.ts';
 import { MUSIC, SONGS, SPEECH_LANG } from './render/music.ts';
-import { announcement, offstageResult, riteLine, verdictCall } from './core/announce.ts';
+import { announcement, offstageResult, riteLine, summonLine, verdictCall } from './core/announce.ts';
 import { Captions } from './render/captions.ts';
 import { StageRend } from './render/stage.ts';
 import { JuryRend, judgeFor } from './render/jury.ts';
@@ -75,6 +75,11 @@ function interpret(effects: E.Effect[]): void {
       case 'recall': handleAnnounce(fx.itemOrdinal, verdictCall); break;
       case 'bulletin': handleBulletin(fx.offstageIdx); break;
       case 'rite': handleRite(fx.rite, fx.honourIdx); break;
+      case 'summon': {
+        const pseudonym = itemsByOrdinal[fx.itemOrdinal]?.entrants[0]?.pseudonym;
+        if (pseudonym) hostSays(summonLine(pseudonym, fx.call));
+        break;
+      }
       case 'speak': handleSpeak(fx.itemOrdinal); break;
       case 'award': handleAward(fx.itemOrdinal); break;
     }
@@ -288,7 +293,7 @@ function updateRite(): void {
 let prevSegKey = '';
 function updateSubtitles(pos: ReturnType<typeof E.positionState>, item: ItemPlan): void {
   const seg = engine.segments[engine.cursor];
-  const key = `${pos.itemOrdinal}:${pos.segKind}:${seg?.entrantIdx ?? '-'}`;
+  const key = `${pos.itemOrdinal}:${pos.segKind}:${seg?.entrantIdx ?? seg?.call ?? '-'}`;
   if (key === prevSegKey) return;
   prevSegKey = key;
   juryRend.setJudge(judgeFor(item.program.kind));
@@ -306,6 +311,8 @@ function updateSubtitles(pos: ReturnType<typeof E.positionState>, item: ItemPlan
     recall: 'El jurado tiene su veredicto',
     adjudicate: 'Beirniadaeth: habla el jurado',
     award: 'Gwobrau, entrega de premios',
+    summon: 'Se busca a quien ganó, en algún lugar de la sala',
+    rise: 'Ya sabemos quién es',
     ceremony: 'Seremoni fawr yr Eisteddfod',
   };
   const sub = pos.segKind == null ? undefined : SUBS[pos.segKind];
@@ -320,9 +327,20 @@ function updateLowerThird(
   item: ItemPlan,
   seg: Segment | undefined,
 ): void {
-  const show = ['perform', 'ceremony', 'bulletin', 'recall', 'adjudicate'].includes(pos.segKind ?? '');
+  const show = ['perform', 'ceremony', 'summon', 'rise', 'bulletin', 'recall', 'adjudicate'].includes(pos.segKind ?? '');
   $lt.hidden = !show;
   if (!show) return;
+
+  if (pos.segKind === 'summon' || pos.segKind === 'rise') {
+    const poet = item.entrants[0];
+    const found = pos.segKind === 'rise';
+    $('lt-tag').textContent = found ? 'Bardd' : 'Llamado';
+    $('lt-name').textContent = found ? poet?.displayName ?? '' : `«${poet?.pseudonym}»`;
+    $('lt-info').textContent = found
+      ? `Ganó con el seudónimo «${poet?.pseudonym}»`
+      : `${['Primer', 'Segundo', 'Tercer'][(seg?.call ?? 1) - 1]} llamado`;
+    return;
+  }
 
   if (pos.segKind === 'ceremony') {
     const poet = item.entrants[0];

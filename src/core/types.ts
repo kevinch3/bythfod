@@ -78,6 +78,8 @@ export interface Entrant {
   displayName: string;
   person?: Person;
   members?: number;
+  /** Set only for the main ceremony, whose winner entered unseen. */
+  pseudonym?: string;
 }
 
 /** One entrant's result. */

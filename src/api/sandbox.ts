@@ -162,7 +162,7 @@ export async function prepareSandbox({
         participant_id: created.id,
         competition_id: item.compId,
         year,
-        pseudonym: p.kind === 'ceremony' ? PSEUDONYMS[item.ordinal % PSEUDONYMS.length] : undefined,
+        pseudonym: p.kind === 'ceremony' ? entrant.pseudonym ?? PSEUDONYMS[item.ordinal % PSEUDONYMS.length] : undefined,
       });
     }
   }
