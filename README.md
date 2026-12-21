@@ -121,7 +121,10 @@ pone el navegador.
 
 - **Instrumentos** — [`smplr`](https://github.com/danigb/smplr) (fijado en
   `1.3.0`, cargado con `import()` desde unpkg) reproduce muestras General MIDI:
-  `trumpet`, `choir_aahs`, `voice_oohs`, `violin` y `applause`, ~3 MB cada una. Las piezas
+  `trumpet`, `choir_aahs`, `voice_oohs`, `violin` y `applause`, ~3 MB cada una.
+  Se decodifica solo una nota de cada tres, y solo del registro que se usa
+  (`samplesFor`): completas ocupaban unos 500 MB y los teléfonos cerraban la
+  página. Las piezas
   de `render/music.ts` conservan las notas originales (`[nota, tiempos]`) y
   solo eligen instrumento y velocidad (0–127).
 - **Voces** — habla inventada, generada en el momento. `core/babble.ts` saca

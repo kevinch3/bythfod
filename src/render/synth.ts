@@ -36,7 +36,26 @@ export interface SampledInstrument {
 
 /** The slice of the smplr module this file uses. */
 export interface SmplrModule {
-  Soundfont(ac: AudioContext, options: { instrument: string; destination: AudioNode }): SampledInstrument;
+  Soundfont(ac: AudioContext, options: {
+    instrument: string;
+    destination: AudioNode;
+    notesToLoad?: { notes: (string | number)[]; fallback: 'nearest' };
+  }): SampledInstrument;
+}
+
+/** The notes each instrument is asked to play, by name. */
+export type NotesUsed = Partial<Record<InstrumentName, ReadonlySet<string>>>;
+
+const SEMITONE: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+
+/**
+ * The MIDI notes to decode so every one in `notes` is at most a semitone from
+ * a sample. Decoded audio is big, over 1 MB a note: all 88 notes of every
+ * instrument took some 500 MB, and phones closed the page.
+ */
+export function samplesFor(notes: Iterable<string>): number[] {
+  const midi = [...notes].map(n => (SEMITONE[n[0] ?? ''] ?? 0) + (n[1] === '#' ? 1 : 0) + 12 * (Number(n.at(-1)) + 1));
+  return [...new Set(midi.map(m => 3 * Math.round(m / 3)))].sort((a, b) => a - b);
 }
 
 export interface SayOptions extends BabbleOptions {
@@ -75,9 +94,10 @@ export class Synth {
    * Starts audio. Call from a user gesture: the context is created before the
    * first await. Resolves true once the first instrument can play, or false if
    * samples are unavailable or still loading after BOOT_WAIT_MS — the show
-   * goes on either way, and instruments join as they arrive.
+   * goes on either way, and instruments join as they arrive. Only what `notes`
+   * needs is decoded; an instrument it leaves out is not loaded.
    */
-  boot(): Promise<boolean> {
+  boot(notes: NotesUsed): Promise<boolean> {
     if (this.booting) return this.booting;
     this.ac = new (window.AudioContext
       || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
@@ -85,22 +105,25 @@ export class Synth {
     this.out.connect(this.ac.destination);
     this.ready = true;
 
-    const first = this.loadInstruments(this.ac, this.out);
+    const first = this.loadInstruments(this.ac, this.out, { ...notes, applause: new Set(CLAP_NOTES) });
     const giveUp = new Promise<boolean>(res => setTimeout(() => res(false), BOOT_WAIT_MS));
     this.booting = Promise.race([first, giveUp]);
     return this.booting;
   }
 
   /** Resolves true when the first instrument is playable, false if none can be. */
-  private async loadInstruments(ac: AudioContext, out: GainNode): Promise<boolean> {
+  private async loadInstruments(ac: AudioContext, out: GainNode, notes: NotesUsed): Promise<boolean> {
     let Soundfont: SmplrModule['Soundfont'];
     try {
       ({ Soundfont } = await this.loadSmplr());
     } catch {
       return false;
     }
-    const loads = INSTRUMENTS.map(async name => {
-      const inst = Soundfont(ac, { instrument: name, destination: out });
+    const loads = INSTRUMENTS.filter(name => notes[name]?.size).map(async name => {
+      const inst = Soundfont(ac, {
+        instrument: name, destination: out,
+        notesToLoad: { notes: samplesFor(notes[name] ?? []), fallback: 'nearest' },
+      });
       await inst.ready;
       this.inst[name] = inst;
     });
