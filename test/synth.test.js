@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Synth } from '../src/render/synth.ts';
-import { MUSIC } from '../src/render/music.ts';
+import { Synth, samplesFor } from '../src/render/synth.ts';
+import { MUSIC, notesUsed } from '../src/render/music.ts';
 
 // A Synth that is "booted" without a browser: a clock and recording instruments.
 function rig(names = ['choir_aahs', 'voice_oohs', 'violin', 'trumpet']) {
@@ -104,4 +104,35 @@ test('a line is captioned even when it is not said aloud, and the jury can opt o
   assert.equal(captioned.length, 1);
   assert.equal(captioned[0].lang, 'es-AR');
   assert.equal(captioned[0].cues[0].text, 'Competencia 31. Solo.');
+});
+
+test('samplesFor stays within a semitone of every note, with few samples', () => {
+  assert.deepEqual(samplesFor(['A4', 'C4', 'C#4', 'B3']), [60, 69]);
+  const names = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+  const all = [2, 3, 4, 5].flatMap(o => names.map(n => n + o));
+  const samples = samplesFor(all);
+  all.forEach((_, i) => assert.ok(samples.some(s => Math.abs(s - (36 + i)) <= 1)));
+  assert.ok(samples.length <= all.length / 3 + 1);
+});
+
+test('booting decodes only a few dozen notes, enough for every piece', async () => {
+  const asked = {};
+  const s = new Synth(async () => ({
+    Soundfont(_ac, { instrument, notesToLoad }) {
+      asked[instrument] = notesToLoad;
+      return { ready: Promise.resolve(), start() {}, stop() {} };
+    },
+  }));
+  const node = { gain: { value: 0 }, connect() {} };
+  globalThis.window = { AudioContext: class { createGain() { return node; } } };
+  try {
+    assert.equal(await s.boot(notesUsed()), true);
+  } finally {
+    delete globalThis.window;
+  }
+  // Each one is over 1 MB once decoded, and phones close a page that takes too much.
+  const total = Object.values(asked).reduce((sum, { notes }) => sum + notes.length, 0);
+  assert.ok(total > 0 && total <= 70, `${total} samples`);
+  assert.ok(Object.values(asked).every(n => n.fallback === 'nearest'));
+  for (const [name, notes] of Object.entries(notesUsed())) assert.deepEqual(asked[name].notes, samplesFor(notes));
 });

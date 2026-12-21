@@ -14,7 +14,7 @@ import * as E from './core/engine.ts';
 import { TemplateFeedbackGenerator, generateWithTimeout } from './core/feedback.ts';
 import { Synth } from './render/synth.ts';
 import { HYMNS } from './render/hymns.ts';
-import { MUSIC, SONGS, SPEECH_LANG } from './render/music.ts';
+import { MUSIC, notesUsed, SONGS, SPEECH_LANG } from './render/music.ts';
 import { announcement, mishapLine, offstageResult, riteLine, summonLine, verdictCall } from './core/announce.ts';
 import { Captions } from './render/captions.ts';
 import { StageRend } from './render/stage.ts';
@@ -203,7 +203,7 @@ async function begin(run: () => E.Effect[]): Promise<void> {
   if (!synth.ready) {
     starting = true;
     hud.setSub('Llwytho… cargando sonidos');
-    const sampled = await synth.boot();
+    const sampled = await synth.boot(notesUsed());
     starting = false;
     if (!sampled) console.warn('bythfod: instrument samples not loaded yet — starting without them');
   }

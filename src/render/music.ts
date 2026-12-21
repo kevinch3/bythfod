@@ -1,4 +1,5 @@
-import type { Note, Synth } from './synth.ts';
+import { Synth } from './synth.ts';
+import type { InstrumentName, Note } from './synth.ts';
 import { FOLK_SONGS } from './folk.ts';
 import { HYMNS, singTune } from './hymns.ts';
 import type { LanguageCode } from '../core/types.ts';
@@ -448,3 +449,16 @@ export const MUSIC_BY_KIND = {
   instrumental: ['violin', 'trumpet', 'duo'],
   ceremony:     ['ceremoni'],
 };
+
+/** Every note the pieces play, by instrument, so the synth loads no more than that. */
+export function notesUsed(): Partial<Record<InstrumentName, Set<string>>> {
+  const used: Partial<Record<InstrumentName, Set<string>>> = {};
+  const listener = new Synth(); // never booted: it makes no sound
+  listener.track = (seq, _bpm, name) => {
+    const notes = (used[name] ??= new Set());
+    for (const [note, dur] of seq) if (note !== 'R' && dur > 0) notes.add(note);
+    return 0;
+  };
+  for (const play of Object.values(MUSIC)) play(listener);
+  return used;
+}
