@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PROGRAM } from '../src/core/program.ts';
 import { generateDayPlan } from '../src/core/roster.ts';
-import { buildTimeline, STAGE_ACTS } from '../src/core/timeline.ts';
+import { buildTimeline, STAGE_ACTS, MAX_VERDICT_DELAY, verdictDelay } from '../src/core/timeline.ts';
+import { makeRng } from '../src/core/rng.ts';
 import { MUSIC, MUSIC_BY_KIND } from '../src/render/music.ts';
 
 const plan = generateDayPlan(PROGRAM, 42);
@@ -19,13 +20,13 @@ test('covers every item in running order', () => {
   assert.deepEqual(seen, items.map(i => i.ordinal));
 });
 
-test('a competitive item expands to intro, per-entrant perform+applause, adjudicate, award, final applause', () => {
+test('a competitive item expands to intro, per-entrant perform+applause, recall, adjudicate, award, final applause', () => {
   const item = items.find(i => i.program.kind !== 'ceremony');
   const segs = byItem(item.ordinal);
   const kinds = segs.map(s => s.kind);
   const expected = ['intro'];
   item.entrants.forEach(() => expected.push('perform', 'applause'));
-  expected.push('adjudicate', 'award', 'applause'); // ovation for the winners
+  expected.push('recall', 'adjudicate', 'award', 'applause'); // ovation for the winners
   assert.deepEqual(kinds, expected);
   const finale = segs[segs.length - 1];
   assert.equal(finale.stage.actType, 'empty', 'winners applause happens with the stage clear');
@@ -69,4 +70,47 @@ test('intro segments announce with the comp number banner', () => {
   const intro = byItem(item.ordinal)[0];
   assert.equal(intro.stage.actType, 'announcer');
   assert.match(intro.banner, new RegExp(`${item.program.comp}`));
+});
+
+// Many seeds: which gap a verdict lands in is random, the rules are not.
+const days = Array.from({ length: 40 }, (_, seed) => {
+  const day = generateDayPlan(PROGRAM, seed);
+  return { day, segs: buildTimeline(day) };
+});
+
+test('every verdict is read once, after its performances and within its session', () => {
+  for (const { day, segs } of days) {
+    for (const item of day.sessions.flatMap(s => s.items).filter(i => i.program.kind !== 'ceremony')) {
+      const at = kind => segs.flatMap((s, i) => (s.itemOrdinal === item.ordinal && s.kind === kind ? [i] : []));
+      assert.equal(at('recall').length, 1);
+      assert.equal(at('award').length, 1);
+      assert.ok(at('recall')[0] > at('perform').at(-1));
+      assert.equal(at('award')[0], at('recall')[0] + 2, 'the verdict block stays together');
+    }
+    const order = segs.map(s => s.sessionId).filter((id, i, all) => id !== all[i - 1]);
+    assert.deepEqual(order, day.sessions.map(s => s.id), 'no verdict spills into another session');
+  }
+});
+
+test('other items play before a verdict, but never more than the maximum', () => {
+  for (const { day, segs } of days) {
+    for (const session of day.sessions) {
+      session.items.forEach((item, pos) => {
+        const recall = segs.findIndex(s => s.itemOrdinal === item.ordinal && s.kind === 'recall');
+        if (recall < 0) return;
+        const played = segs.slice(0, recall).filter(s => s.sessionId === session.id && s.kind === 'intro').length;
+        const later = played - pos - 1;
+        const isLast = pos === session.items.length - 1;
+        assert.ok(later >= (isLast ? 0 : 1) && later <= MAX_VERDICT_DELAY, `waited ${later} items`);
+      });
+    }
+  }
+});
+
+test('verdictDelay stays within its contract', () => {
+  const rng = makeRng(7);
+  for (let i = 0; i < 200; i++) {
+    const d = verdictDelay(rng);
+    assert.ok(Number.isInteger(d) && d >= 1 && d <= MAX_VERDICT_DELAY);
+  }
 });

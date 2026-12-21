@@ -1,9 +1,11 @@
 // Results poller: the board shows a winner only after the API says so — the
 // live loop is a genuine round-trip (POST /works → GET /works → board row).
-// Polls a rolling window (current comp + the 3 before it in running order).
+// Polls a rolling window: the current comp and the ones before it in running
+// order, reaching back far enough to cover verdicts that were read late.
 import { TodoError } from '../core/roster.ts';
 import type { DayPlan, ItemPlan } from '../core/types.ts';
 import type { positionState } from '../core/engine.ts';
+import { MAX_VERDICT_DELAY } from '../core/timeline.ts';
 import type { BoardRend } from '../render/board.ts';
 import type { Sandbox } from './sandbox.ts';
 
@@ -68,7 +70,7 @@ export function startPolling({ sandbox, config, plan, board, getPosition }: {
     const pos = getPosition();
     const active = !!pos.itemOrdinal && !pos.done;
     try {
-      for (const ordinal of pollWindow(runningOrder, pos.itemOrdinal ?? -1)) {
+      for (const ordinal of pollWindow(runningOrder, pos.itemOrdinal ?? -1, 4 + MAX_VERDICT_DELAY)) {
         const item = byOrdinal[ordinal] as ItemPlan;
         const works = await sandbox.client.getWorks(item.compId);
         for (const w of works) {

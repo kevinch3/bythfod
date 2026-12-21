@@ -3,6 +3,7 @@
 // them consequences (synth pieces, API awards, jury lines).
 import { CONFIG } from './config.ts';
 import type { DayPlan, ItemPlan } from './core/types.ts';
+import type { Announcement } from './core/announce.ts';
 import type { Segment } from './core/timeline.ts';
 import type { Sandbox } from './api/sandbox.ts';
 import { PROGRAM } from './core/program.ts';
@@ -13,7 +14,7 @@ import * as E from './core/engine.ts';
 import { TemplateFeedbackGenerator, generateWithTimeout } from './core/feedback.ts';
 import { Synth } from './render/synth.ts';
 import { MUSIC, SPEECH_LANG } from './render/music.ts';
-import { announcement } from './core/announce.ts';
+import { announcement, verdictCall } from './core/announce.ts';
 import { StageRend } from './render/stage.ts';
 import { JuryRend, judgeFor } from './render/jury.ts';
 import { BoardRend } from './render/board.ts';
@@ -59,18 +60,19 @@ function interpret(effects: E.Effect[]): void {
       }
       case 'silence': synth.silence(); break;
       case 'noise': synth.applause(5.5); break;
-      case 'announce': handleAnnounce(fx.itemOrdinal); break;
+      case 'announce': handleAnnounce(fx.itemOrdinal, announcement); break;
+      case 'recall': handleAnnounce(fx.itemOrdinal, verdictCall); break;
       case 'speak': handleSpeak(fx.itemOrdinal); break;
       case 'award': handleAward(fx.itemOrdinal); break;
     }
   }
 }
 
-function handleAnnounce(ordinal: number): void {
+function handleAnnounce(ordinal: number, line: (item: ItemPlan) => Announcement): void {
   const item = itemsByOrdinal[ordinal];
   // Faster than real time the intro is over before a sentence is: stay quiet.
   if (!item || engine.speed > 1) return;
-  const { text, lang } = announcement(item);
+  const { text, lang } = line(item);
   synth.say(text, { lang: SPEECH_LANG[lang] });
 }
 
@@ -174,6 +176,7 @@ function loop(now: number): void {
   juryRend.render(jSt);
   paneJury.classList.toggle('live', jSt.mode === 'speaking' || jSt.mode === 'announcing');
   hud.update(pos, engine);
+  updateDeliberating();
   if (engine.started) {
     board.setNext(pos.nextItemOrdinal == null ? undefined : itemsByOrdinal[pos.nextItemOrdinal]);
   }
@@ -184,6 +187,20 @@ function loop(now: number): void {
     updateAwardCaption(pos, sSt, item);
   }
   requestAnimationFrame(loop);
+}
+
+// The competitions whose jury is still writing: a line under the channel bug,
+// and a mark in the programme.
+let prevPending = '';
+const $deliberating = $('deliberating');
+function updateDeliberating(): void {
+  const ordinals = E.deliberating(engine);
+  const key = ordinals.join();
+  if (key === prevPending) return;
+  prevPending = key;
+  $deliberating.hidden = !ordinals.length;
+  $('deliberating-list').textContent = ordinals.map(o => `Comp. ${itemsByOrdinal[o]?.program.comp}`).join(', ');
+  hud.markDeliberating(ordinals);
 }
 
 let prevSegKey = '';
@@ -202,6 +219,7 @@ function updateSubtitles(pos: ReturnType<typeof E.positionState>, item: ItemPlan
       return `En escena: ${item.entrants[seg?.entrantIdx ?? 0]?.displayName ?? ''}`;
     },
     applause: 'Cymeradwyaeth, aplausos',
+    recall: 'El jurado tiene su veredicto',
     adjudicate: 'Beirniadaeth: habla el jurado',
     award: 'Gwobrau, entrega de premios',
     ceremony: 'Seremoni fawr yr Eisteddfod',
@@ -210,14 +228,15 @@ function updateSubtitles(pos: ReturnType<typeof E.positionState>, item: ItemPlan
   hud.setSub(typeof sub === 'function' ? sub() : sub ?? '');
 }
 
-// Broadcast-style caption on the stage naming who is performing right now.
+// Broadcast-style caption on the stage: who is performing right now, or which
+// earlier competition is being judged.
 const $lt = $('lower-third');
 function updateLowerThird(
   pos: ReturnType<typeof E.positionState>,
   item: ItemPlan,
   seg: Segment | undefined,
 ): void {
-  const show = ['perform', 'ceremony'].includes(pos.segKind ?? '');
+  const show = ['perform', 'ceremony', 'recall', 'adjudicate'].includes(pos.segKind ?? '');
   $lt.hidden = !show;
   if (!show) return;
 
@@ -226,6 +245,13 @@ function updateLowerThird(
     $('lt-tag').textContent = 'Seremoni';
     $('lt-name').textContent = poet?.displayName ?? '';
     $('lt-info').textContent = item.program.label;
+    return;
+  }
+
+  if (pos.segKind === 'recall' || pos.segKind === 'adjudicate') {
+    $('lt-tag').textContent = 'Veredicto';
+    $('lt-name').textContent = `Comp. ${item.program.comp}: ${item.program.label}`;
+    $('lt-info').textContent = item.entrants.map(e => e.displayName).join(', ');
     return;
   }
 

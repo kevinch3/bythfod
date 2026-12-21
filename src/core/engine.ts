@@ -5,6 +5,9 @@ import type { Segment } from './timeline.ts';
 // object and returns effects (data) for main.js to interpret:
 //   {type:'music', piece} {type:'silence'} {type:'noise'}
 //   {type:'award', itemOrdinal} {type:'speak', itemOrdinal} {type:'announce', itemOrdinal}
+//   {type:'recall', itemOrdinal}
+// An item's performances and its verdict are separate runs of segments: other
+// items play in between (see timeline.ts).
 const FADE_IN = 1.4, FADE_IN_VISUAL = 1.1, FADE_OUT = 1.1, FADE_OUT_VISUAL = 0.9;
 
 /** A data effect: the engine describes what should happen, main.ts does it. */
@@ -14,6 +17,8 @@ export type Effect =
   | { type: 'noise' }
   /** The announcer introduces this item aloud. */
   | { type: 'announce'; itemOrdinal: number }
+  /** The announcer calls an earlier item back for its verdict. */
+  | { type: 'recall'; itemOrdinal: number }
   /** Record this item's results — main.ts calls sandbox.award(). */
   | { type: 'award'; itemOrdinal: number }
   /** Ask for jury lines for this item; they arrive via setJuryLines(). */
@@ -68,6 +73,7 @@ function enterSegment(st: EngineState): Effect[] {
   const s = seg(st);
   switch (s.kind) {
     case 'intro': return [{ type: 'silence' }, { type: 'announce', itemOrdinal: s.itemOrdinal }];
+    case 'recall': return [{ type: 'silence' }, { type: 'recall', itemOrdinal: s.itemOrdinal }];
     case 'perform': return [{ type: 'music', piece: s.music }];
     case 'applause': return [{ type: 'silence' }, { type: 'noise' }];
     case 'adjudicate': return [{ type: 'silence' }, { type: 'speak', itemOrdinal: s.itemOrdinal }];
@@ -214,6 +220,7 @@ export function stageState(st: EngineState): StageView {
   const stage = s.stage;
   switch (s.kind) {
     case 'intro':
+    case 'recall':
       return { ...base, actType: stage.actType, n: stage.n, spotMode: stage.spotMode, phase: 'announcing', overlay: 0 };
     case 'perform':
     case 'ceremony':
@@ -245,7 +252,7 @@ export function juryState(st: EngineState) {
   const s = seg(st);
   const line = st.lines[st.lineIdx] ?? '';
   switch (s.kind) {
-    case 'intro': case 'perform': case 'applause':
+    case 'intro': case 'recall': case 'perform': case 'applause':
       return { mode: 'listening', line: '', lineT: 0 };
     case 'adjudicate':
       return { mode: 'speaking', line, lineT: st.lineClock };
@@ -258,9 +265,23 @@ export function juryState(st: EngineState) {
 export function positionState(st: EngineState) {
   const s = seg(st);
   if (!s) return { itemOrdinal: null, nextItemOrdinal: null, segKind: null, sessionId: null, done: st.phase === 'done' };
+  // What takes the stage next, not whose verdict is read next.
   let next: number | null = null;
   for (let i = st.cursor + 1; i < st.segments.length; i++) {
-    if (st.segments[i].itemOrdinal !== s.itemOrdinal) { next = st.segments[i].itemOrdinal; break; }
+    if (st.segments[i].kind === 'intro' && st.segments[i].itemOrdinal !== s.itemOrdinal) { next = st.segments[i].itemOrdinal; break; }
   }
   return { itemOrdinal: s.itemOrdinal, nextItemOrdinal: next, segKind: s.kind, sessionId: s.sessionId, done: st.phase === 'done' };
+}
+
+/** Items that have performed and are still waiting for their verdict, oldest first. */
+export function deliberating(st: EngineState): number[] {
+  if (!st.started || st.phase === 'done') return [];
+  const waiting = new Set<number>();
+  for (const s of st.segments.slice(0, st.cursor)) {
+    if (s.kind === 'perform') waiting.add(s.itemOrdinal);
+    else if (s.kind === 'adjudicate') waiting.delete(s.itemOrdinal);
+  }
+  // The item on air is either still performing or being judged right now.
+  waiting.delete(seg(st).itemOrdinal);
+  return [...waiting];
 }

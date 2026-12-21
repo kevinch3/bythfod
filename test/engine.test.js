@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createEngine, step, start, pause, play, setSpeed, skipItem, jumpTo,
-  setJuryLines, stageState, juryState, positionState,
+  setJuryLines, stageState, juryState, positionState, deliberating,
 } from '../src/core/engine.ts';
 
 const stg = (actType, n = 1, spotMode = 'center') => ({ actType, n, spotMode });
@@ -168,4 +168,40 @@ test('positionState exposes current and next item', () => {
   const pos = positionState(st);
   assert.equal(pos.itemOrdinal, 1);
   assert.equal(pos.nextItemOrdinal, 2);
+});
+
+// Item 1's verdict is read after item 2 has performed.
+const LATE = createEngine([
+  ...SEGS.slice(0, 3), ...SEGS.slice(5, 8),
+  { itemOrdinal: 1, sessionId: 's', kind: 'recall', dur: 1, stage: stg('announcer', 2, 'announcer') },
+  ...SEGS.slice(3, 5), ...SEGS.slice(8),
+], { itemsByOrdinal: ITEMS }).segments;
+const late = cursor => {
+  const st = createEngine(LATE, { itemsByOrdinal: ITEMS });
+  start(st);
+  Object.assign(st, { cursor, phase: 'segment', overlay: 0 });
+  return st;
+};
+const LATE_AT = { perform1: 1, perform2: 4, recall1: 6, adjudicate1: 7, adjudicate2: 9 };
+
+test('an item deliberates from the end of its performances until its verdict', () => {
+  assert.deepEqual(deliberating(late(LATE_AT.perform1)), []);
+  assert.deepEqual(deliberating(late(LATE_AT.perform2)), [1]);
+  assert.deepEqual(deliberating(late(LATE_AT.recall1)), [2], 'item 1 is on air, item 2 waits');
+  assert.deepEqual(deliberating(late(LATE_AT.adjudicate2)), []);
+});
+
+test('a late verdict calls its own item back, then judges and awards it', () => {
+  const st = late(5); // item 2's applause
+  const fx = run(st, 8);
+  const about = type => fx.filter(e => e.type === type).map(e => e.itemOrdinal);
+  assert.deepEqual(about('recall'), [1]);
+  assert.deepEqual(about('speak'), [1]);
+  assert.deepEqual(about('award'), [1]);
+});
+
+test('"next" skips verdicts: it names what takes the stage', () => {
+  const st = late(LATE_AT.perform2);
+  assert.equal(positionState(st).nextItemOrdinal, null, 'only verdicts are left');
+  assert.equal(positionState(late(LATE_AT.perform1)).nextItemOrdinal, 2);
 });
