@@ -2,6 +2,7 @@
 // Segment: { kind, itemOrdinal, sessionId, entrantIdx?, dur, stage, music?, banner? }
 import { makeRng } from './rng.ts';
 import type { DayPlan, Entrant, Kind, Rng } from './types.ts';
+import { HYMNS, hymnLength } from '../render/hymns.ts';
 import { MUSIC_BY_KIND } from '../render/music.ts';
 
 // Act types the vendored StageRend knows how to build ('empty'/'award' added in M3).
@@ -17,12 +18,13 @@ export interface StageDirection {
   spotMode: string;
 }
 
-/** The opening and closing belong to no programme item; these stand in for one. */
+/** The opening, the closing and the hymns between sessions belong to no programme item; these stand in for one. */
 export const OPENING = 0;
 export const CLOSING = -1;
+export const INTERVAL = -2;
 
-/** The beats of the opening and the closing. */
-export type Rite = 'welcome' | 'tribute' | 'honour' | 'farewell' | 'anthem';
+/** The beats of the opening, the intervals and the closing. */
+export type Rite = 'welcome' | 'tribute' | 'honour' | 'farewell' | 'anthem' | 'hymn';
 
 /** One beat of the show. `dur` is seconds at speed 1. */
 export interface Segment {
@@ -145,7 +147,17 @@ export function buildTimeline(dayPlan: DayPlan): Segment[] {
   );
   const segments: Segment[] = openingSegments(dayPlan.sessions[0]?.id ?? '');
 
-  for (const session of dayPlan.sessions) {
+  const hymns = root.split('hymns').shuffle(Object.keys(HYMNS));
+  for (const [nth, session] of dayPlan.sessions.entries()) {
+    // Every session but the first starts with the whole hall singing a hymn.
+    const music = nth > 0 ? hymns[nth % hymns.length] : undefined;
+    const hymn = music && HYMNS[music];
+    if (hymn) {
+      segments.push({
+        itemOrdinal: INTERVAL, sessionId: session.id, kind: 'rite', rite: 'hymn', music,
+        dur: hymnLength(hymn) + 1.5, stage: { actType: 'choir', n: 12, spotMode: 'choir' },
+      });
+    }
     const pending: PendingVerdict[] = [];
     const readVerdicts = (at: number): void => {
       for (const v of takeDue(pending, at, at === session.items.length - 1)) segments.push(...v.segments);

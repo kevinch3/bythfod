@@ -57,6 +57,7 @@ export function riteLine(rite: Rite, { president, honours }: DayPlan, honourIdx 
     }
     case 'farewell':
       return { text: 'Gracias por acompañarnos. De pie para el himno galés.', lang: 'es' };
-    case 'anthem': return null;
+    case 'anthem':
+    case 'hymn': return null;
   }
 }
