@@ -1,5 +1,6 @@
 import type { Note, Synth } from './synth.ts';
-import { HYMNS, singHymn } from './hymns.ts';
+import { FOLK_SONGS } from './folk.ts';
+import { HYMNS, singTune } from './hymns.ts';
 import type { LanguageCode } from '../core/types.ts';
 // The note data comes from the original chiptune demo (except the anthems, hymns and Welsh songs); each
 // line is now played by a sampled instrument, and the recitations are spoken.
@@ -18,7 +19,7 @@ export const SPEECH_LANG: Record<LanguageCode, string> = { cy: 'cy-GB', es: 'es-
 /** Each piece drives the synth; MUSIC_BY_KIND maps a programme kind to them.
  *  `lang` is the item's language: only the spoken pieces use it. */
 export const MUSIC: Record<string, (s: Synth, lang?: LanguageCode) => void> = {
-  ...Object.fromEntries(Object.entries(HYMNS).map(([key, hymn]) => [key, (s: Synth) => singHymn(s, hymn)])),
+  ...Object.fromEntries(Object.entries({ ...HYMNS, ...FOLK_SONGS }).map(([key, tune]) => [key, (s: Synth) => singTune(s, tune)])),
   choir(s: Synth): void {
     const bpm=78;
     s.track([
@@ -432,7 +433,7 @@ export const SONGS: Record<string, string> = {
   arHydYNos: 'Ar Hyd y Nos',
   suoGan: 'Suo Gân',
   calonLan: 'Calon Lân',
-  ...Object.fromEntries(Object.entries(HYMNS).map(([key, { title }]) => [key, title])),
+  ...Object.fromEntries(Object.entries({ ...HYMNS, ...FOLK_SONGS }).map(([key, { title }]) => [key, title])),
 };
 
 export const MUSIC_BY_KIND = {
