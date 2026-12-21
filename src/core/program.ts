@@ -31,7 +31,7 @@ export const PROGRAM: Program = {
         { comp: 16, kind: 'solo', label: 'Unawd hyd 25 oed', piece: 'Seren y Bore', author: 'Gwenno Llechwedd', language: 'cy', entrantType: 'IND' },
         { comp: 66, kind: 'dawns', label: 'Danza folklórica (una pareja)', piece: 'Chacarera del puerto', language: 'es', entrantType: 'GRU' },
         { comp: 51, kind: 'recitacion', label: 'Recitación 15 a 18 años', piece: 'Romance de la meseta', author: 'Aurelio Brisas', language: 'es', entrantType: 'IND' },
-        { comp: 42, kind: 'coro', label: 'Coro hasta 30 años con movimiento escénico', piece: 'Obra vocal a libre elección', songs: ['calonLan', 'arHydYNos', 'suoGan', 'cwmRhondda', 'hyfrydol', 'aberystwyth', 'ebenezer'], language: 'es', entrantType: 'GRU' },
+        { comp: 42, kind: 'coro', label: 'Coro hasta 30 años con movimiento escénico', piece: 'Obra vocal a libre elección', songs: ['calonLan', 'arHydYNos', 'suoGan', 'cwmRhondda', 'hyfrydol', 'aberystwyth', 'ebenezer', 'arLanYMor', 'bugeilio', 'myfanwy', 'gwyrHarlech'], language: 'es', entrantType: 'GRU' },
       ],
     },
     {
@@ -65,7 +65,7 @@ export const PROGRAM: Program = {
         { comp: 60, kind: 'dawns', label: 'Dawns y teuluoedd (danza familiar)', piece: 'Dawns y Teulu Mawr', language: 'cy', entrantType: 'GRU' },
         { comp: 33, kind: 'conjunto', label: 'Conjunto familiar', piece: 'Obra en castellano a libre elección', language: 'es', entrantType: 'GRU' },
         { comp: 71, kind: 'recitacion', label: 'Recitación voz femenina', piece: 'Cartografía de la costa', author: 'Rosa Amancay', language: 'es', entrantType: 'IND' },
-        { comp: 35, kind: 'solo', label: 'Unawd werin (solo folklórico)', piece: 'Hunanddewisiad o gân werin', songs: ['arHydYNos', 'suoGan'], language: 'cy', entrantType: 'IND' },
+        { comp: 35, kind: 'solo', label: 'Unawd werin (solo folklórico)', piece: 'Hunanddewisiad o gân werin', songs: ['arHydYNos', 'suoGan', 'arLanYMor', 'bugeilio', 'derynPur', 'codiadYrEhedydd', 'llwynOnn'], language: 'cy', entrantType: 'IND' },
         { comp: 55, kind: 'instrumental', label: 'Ensamble instrumental de formación libre', piece: 'Obra y estilo a libre elección', language: 'es', entrantType: 'GRU' },
         { ceremony: 'delyn', fixedSlot: 6, time: '20:15', kind: 'ceremony', label: 'Gwobr y Delyn Arian — Premio Arpa de Plata', piece: 'Agored: cerdd ar destun rhydd', language: 'cy', entrantType: 'IND' },
         { comp: 36, kind: 'coro', label: 'Cuarteto mixto', piece: 'Himno del valle escondido', author: 'L. Bethel-Cruz', language: 'es', entrantType: 'GRU' },

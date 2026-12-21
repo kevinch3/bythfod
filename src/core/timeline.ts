@@ -2,7 +2,7 @@
 // Segment: { kind, itemOrdinal, sessionId, entrantIdx?, dur, stage, music?, banner? }
 import { makeRng } from './rng.ts';
 import type { DayPlan, Entrant, Kind, Rng } from './types.ts';
-import { HYMNS, hymnLength } from '../render/hymns.ts';
+import { HYMNS, tuneLength } from '../render/hymns.ts';
 import { MUSIC_BY_KIND } from '../render/music.ts';
 
 // Act types the vendored StageRend knows how to build ('empty'/'award' added in M3).
@@ -155,7 +155,7 @@ export function buildTimeline(dayPlan: DayPlan): Segment[] {
     if (hymn) {
       segments.push({
         itemOrdinal: INTERVAL, sessionId: session.id, kind: 'rite', rite: 'hymn', music,
-        dur: hymnLength(hymn) + 1.5, stage: { actType: 'choir', n: 12, spotMode: 'choir' },
+        dur: tuneLength(hymn) + 1.5, stage: { actType: 'choir', n: 12, spotMode: 'choir' },
       });
     }
     const pending: PendingVerdict[] = [];

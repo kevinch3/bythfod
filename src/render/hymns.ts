@@ -3,14 +3,14 @@ import type { InstrumentName, Note, Synth } from './synth.ts';
 // transcriptions marked public domain in John Chambers' ABC collection
 // (trillian.mit.edu/~jc/music/abc). Voices run from soprano to bass.
 
-export interface Hymn {
+export interface Tune {
   title: string;
   author: string;
   bpm: number;
   voices: Note[][];
 }
 
-export const HYMNS: Record<string, Hymn> = {
+export const HYMNS: Record<string, Tune> = {
   // hymn/Cwm_Rhondda_G
   cwmRhondda: {
     title: 'Cwm Rhondda', author: 'John Hughes, 1907', bpm: 100,
@@ -184,8 +184,8 @@ export const HYMNS: Record<string, Hymn> = {
   },
 };
 
-/** How long a hymn lasts, in seconds. */
-export function hymnLength({ bpm, voices }: Hymn): number {
+/** How long a tune lasts, in seconds. */
+export function tuneLength({ bpm, voices }: Tune): number {
   return (voices[0] ?? []).reduce((beats, [, d]) => beats + d, 0) * 60 / bpm;
 }
 
@@ -195,7 +195,7 @@ const PARTS: readonly { name: InstrumentName; velocity: number }[] = [
 ];
 const BASS = { name: 'choir_aahs', velocity: 74 } as const;
 
-export function singHymn(s: Synth, { bpm, voices }: Hymn): void {
+export function singTune(s: Synth, { bpm, voices }: Tune): void {
   voices.forEach((notes, i) => {
     const { name, velocity } = i === voices.length - 1 ? BASS : PARTS[i] ?? INNER;
     s.track(notes, bpm, name, velocity);
