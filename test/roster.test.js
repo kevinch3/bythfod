@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PROGRAM } from '../src/core/program.ts';
 import { makeRng } from '../src/core/rng.ts';
-import { generateDayPlan, drawPlacements, shuffleKeepingFixed } from '../src/core/roster.ts';
+import { generateDayPlan, drawPlacements, settlePlacements, shuffleKeepingFixed } from '../src/core/roster.ts';
 
 const flat = plan => plan.sessions.flatMap(s => s.items);
 
@@ -174,4 +174,25 @@ test('closing prizes go to first places of the day', () => {
       assert.equal(item.entrants.find(e => e.key === first.entrantKey).displayName, h.name);
     }
   }
+});
+
+test('settling shares or withholds a prize now and then, and nobody overtakes anybody', () => {
+  const drawn = [['a', '1'], ['b', '2'], ['c', '3'], ['d', 'mencion']].map(([entrantKey, placement]) => ({ entrantKey, placement }));
+  const seen = {};
+  for (let seed = 0; seed < 1000; seed++) {
+    const out = settlePlacements(drawn, makeRng(seed));
+    assert.deepEqual(out.map(p => p.entrantKey), ['a', 'b', 'c', 'd']);
+    const places = out.map(p => p.placement).join(' ');
+    seen[places] = (seen[places] ?? 0) + 1;
+  }
+  assert.deepEqual(Object.keys(seen).sort(), ['1 1 2 mencion', '1 2 2 mencion', '1 2 3 mencion', '2 3 mencion mencion']);
+  assert.ok(seen['2 3 mencion mencion'] > 90 && seen['2 3 mencion mencion'] < 170);
+  assert.ok(seen['1 1 2 mencion'] > 30 && seen['1 2 2 mencion'] > 30);
+});
+
+test('a lone entrant can miss the first prize but never shares one', () => {
+  const lone = [{ entrantKey: 'a', placement: '1' }];
+  const places = new Set(Array.from({ length: 200 }, (_, seed) => settlePlacements(lone, makeRng(seed))[0].placement));
+  assert.deepEqual([...places].sort(), ['1', '2']);
+  assert.equal(settlePlacements('desierto', makeRng(1)), 'desierto');
 });

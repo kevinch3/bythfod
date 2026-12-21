@@ -25,7 +25,9 @@ Tres piezas:
    coro se cantan canciones tradicionales (`songs` en `core/program.ts`).
    La segunda y la tercera sesión empiezan con un himno que canta toda la sala
    (`render/hymns.ts`). En la ceremonia principal se llama a quien ganó por su
-   seudónimo, hasta tres veces, hasta que se pone de pie en la sala.
+   seudónimo, hasta tres veces, hasta que se pone de pie en la sala. El jurado a
+   veces declara desierto el primer premio o comparte un premio entre dos
+   (`settlePlacements` en `core/roster.ts`).
 3. **Resultados** — la barra inferior muestra qué sigue y el último resultado;
    PROGRAMA abre el orden del día y los ganadores *confirmados por la base de
    datos* (el POST del premio viaja a SQLite y vuelve por polling ≤3 s).

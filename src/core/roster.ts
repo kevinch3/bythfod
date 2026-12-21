@@ -71,6 +71,32 @@ function orTodoFallback<T>(fn: () => T, fallback: () => T): T {
   catch (e) { if (e instanceof TodoError) return fallback(); throw e; }
 }
 
+/** How often a jury keeps the first prize back, or shares one: the 2008–2010 rates. */
+const FIRST_WITHHELD = 0.13;
+const SHARED = 0.14;
+
+/**
+ * The jury's last word on a draw. It may keep the first prize back, moving
+ * everyone down one, or let two neighbours share a prize. Either way nobody
+ * overtakes anybody: whoever was drawn first is still the best placed.
+ */
+export function settlePlacements(drawn: PlacementResult, rng: Rng): PlacementResult {
+  if (drawn === 'desierto') return drawn;
+  const RANK: readonly Placement[] = ['1', '2', '3', 'mencion'];
+  const down = (p: Placement): Placement => RANK[Math.min(RANK.indexOf(p) + 1, RANK.length - 1)] as Placement;
+  const up = (p: Placement): Placement => RANK[RANK.indexOf(p) - 1] ?? p;
+  const roll = rng.next();
+  if (roll < FIRST_WITHHELD) return drawn.map(d => ({ ...d, placement: down(d.placement) }));
+
+  const podium = drawn.filter(d => d.placement !== 'mencion').length;
+  if (roll < FIRST_WITHHELD + SHARED && podium > 1) {
+    // The one after a shared prize moves up with it: 1-1-2 or 1-2-2.
+    const from = RANK.indexOf(rng.int(1, podium - 1) === 1 ? '2' : '3');
+    return drawn.map(d => (d.placement !== 'mencion' && RANK.indexOf(d.placement) >= from ? { ...d, placement: up(d.placement) } : d));
+  }
+  return drawn;
+}
+
 export function generateDayPlan(
   program: Program,
   seed: number,
@@ -81,6 +107,7 @@ export function generateDayPlan(
   const namesRng = root.split('names');
   const castRng = root.split('cast');
   const placeRng = root.split('placements');
+  const settleRng = root.split('settle');
 
   const [poet = ''] = makeNameGen(root.split('poet')).pseudonyms(1);
 
@@ -117,10 +144,10 @@ export function generateDayPlan(
 
     const placements: PlacementResult = item.kind === 'ceremony'
       ? [{ entrantKey: entrants[0]!.key, placement: '1' }]
-      : orTodoFallback(
+      : settlePlacements(orTodoFallback(
           () => drawPlacements(entrants.map(e => e.key), placeRng.split(`item${ordinal}`)),
           () => fallbackPlacements(entrants.map(e => e.key)),
-        );
+        ), settleRng.split(`item${ordinal}`));
 
     return {
       ordinal,
@@ -153,12 +180,17 @@ const TRIBUTES = [
 /** The closing prizes: a first place of the day, drawn from each discipline. */
 function pickHonours(items: ItemPlan[], rng: Rng): Honour[] {
   const best = (title: string, kind: Kind): Honour[] => {
-    const firsts = items.filter(i => i.program.kind === kind).flatMap(i => {
-      const won = i.placements === 'desierto' ? undefined : i.placements.find(p => p.placement === '1');
-      const entrant = i.entrants.find(e => e.key === won?.entrantKey);
-      return entrant ? [{ title, name: entrant.displayName, comp: i.program.comp ?? 0, compLabel: i.program.label }] : [];
+    const leaders = items.filter(i => i.program.kind === kind).flatMap(i => {
+      const top = i.placements === 'desierto' ? undefined : i.placements[0];
+      const entrant = i.entrants.find(e => e.key === top?.entrantKey);
+      return entrant ? [{ won: top?.placement === '1', title, name: entrant.displayName, comp: i.program.comp ?? 0, compLabel: i.program.label }] : [];
     });
-    return firsts.length ? [rng.split(kind).pick(firsts)] : [];
+    const winners = leaders.filter(l => l.won);
+    if (!winners.length) return [];
+    // Drawn among all, so one withheld prize does not reshuffle the others' luck.
+    const drawn = rng.split(kind).pick(leaders);
+    const { won: _won, ...honour } = drawn.won ? drawn : rng.split(`${kind} again`).pick(winners);
+    return [honour];
   };
   return [...best('Mejor solista del día', 'solo'), ...best('Mejor coro del día', 'coro')];
 }
@@ -189,8 +221,8 @@ function judgeOffstage(comp: OffstageComp, rng: Rng): OffstageResult {
 export function redrawPlacements(item: ItemPlan, seed: number, nonce: number): PlacementResult {
   if (item.program.kind === 'ceremony') return item.placements;
   const rng = makeRng(seed).split('placements').split(`item${item.ordinal}`).split(`redraw${nonce}`);
-  return orTodoFallback(
+  return settlePlacements(orTodoFallback(
     () => drawPlacements(item.entrants.map(e => e.key), rng),
     () => fallbackPlacements(item.entrants.map(e => e.key)),
-  );
+  ), rng.split('settle'));
 }

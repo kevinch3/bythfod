@@ -44,6 +44,11 @@ export class BoardRend {
     this._addRow(`bw-${workId}`, placement, displayName, comp);
   }
 
+  /** A competition whose first prize was kept back. */
+  addWithheld(item: ItemPlan): void {
+    this._addRow(`bw-desierto-${item.ordinal}`, '1', 'Desierto', `Comp. ${item.program.comp}: ${item.program.label}`);
+  }
+
   /** An off-stage result: every prize, last to first, so the first ends on top. */
   addOffstage({ comp, label, theme, prizes }: OffstageResult): void {
     const what = `Comp. ${comp}: ${label}, «${theme}»`;

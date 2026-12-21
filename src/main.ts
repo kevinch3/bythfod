@@ -134,14 +134,16 @@ function handleAward(ordinal: number): void {
     // Online: the poller adds board rows only once the API confirms them.
     sandbox.award(item).catch(err => hud.setSub(`Error de la API: ${err.message}`));
   } else if (item.placements !== 'desierto') {
-    for (const p of item.placements) {
+    // Last prize first, so the first prize ends on top and in the footer.
+    for (const p of item.placements.slice().reverse()) {
       board.addWinner({
-        workId: `off-${ordinal}-${p.placement}`,
+        workId: p.entrantKey,
         placement: p.placement,
         displayName: item.entrants.find(e => e.key === p.entrantKey)?.displayName ?? '',
         item,
       });
     }
+    if (!item.placements.some(p => p.placement === '1')) board.addWithheld(item);
   }
 }
 
@@ -394,13 +396,13 @@ function updateAwardCaption(
   if (key === prevAwardKey) return;
   prevAwardKey = key;
   const place = sSt.awardOrder[idx];
-  const pl = Array.isArray(item.placements) && item.placements.find(p => p.placement === place);
-  const entrant = pl && item.entrants.find(e => e.key === pl.entrantKey);
-  if (!entrant) return;
+  const placed = Array.isArray(item.placements) ? item.placements.filter(p => p.placement === place) : [];
+  const names = placed.flatMap(p => item.entrants.find(e => e.key === p.entrantKey)?.displayName ?? []);
+  if (!place) return;
   $lt.hidden = false;
   $('lt-tag').textContent = 'Gwobr';
-  $('lt-name').textContent = entrant.displayName;
-  $('lt-info').textContent = E.PLACE_LABELS[place] ?? place;
+  $('lt-name').textContent = names.length ? names.join(' y ') : 'Desierto';
+  $('lt-info').textContent = (E.PLACE_LABELS[place] ?? place) + (names.length > 1 && place !== 'mencion' ? ', compartido' : '');
 }
 
 requestAnimationFrame(loop);
