@@ -61,3 +61,12 @@ test('group kinds map to GRU and solo kinds to IND', () => {
     }
   }
 });
+
+test('off-stage competitions have their own numbers, a label and a theme', () => {
+  const numbers = [...allItems(), ...PROGRAM.offstage].map(c => c.comp).filter(Boolean);
+  assert.equal(new Set(numbers).size, numbers.length, 'comp numbers are unique across the programme');
+  for (const c of PROGRAM.offstage) {
+    assert.ok(c.label && c.theme);
+    assert.ok(['es', 'cy'].includes(c.language));
+  }
+});
