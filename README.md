@@ -24,8 +24,17 @@ Tres piezas:
    del día y el himno galés. En las competencias de pieza libre en galés y de
    coro se cantan canciones tradicionales (`songs` en `core/program.ts`).
    La segunda y la tercera sesión empiezan con un himno que canta toda la sala
-   (`render/hymns.ts`). En la ceremonia principal se llama a quien ganó por su
-   seudónimo, hasta tres veces, hasta que se pone de pie en la sala. El jurado a
+   (`render/hymns.ts`). Las dos ceremonias son una serie de escenas
+   (`CEREMONY_SCENES` en `core/timeline.ts`): entra el círculo bárdico, la
+   ceremonia de la espada (solo la principal), el veredicto, el llamado con la
+   sala a oscuras, dos acompañantes que van a buscar a quien ganó y lo suben al
+   sillón mientras se dice de dónde es, la lectura del poema, un himno de
+   homenaje, la danza de las flores (solo la principal) y un regalo. El sillón,
+   el círculo y el poeta quedan en escena toda la ceremonia. En la principal se
+   llama a quien ganó por su seudónimo, hasta tres veces; en la del Arpa, una vez
+   por su nombre. El orden sale de ceremonias reales del archivo amgueddfa; los
+   lugares (`PLACES` en `core/names.ts`) y los versos (`core/verses.ts`) son
+   inventados, y no hay oración ni minuto de silencio. El jurado a
    veces declara desierto el primer premio o comparte un premio entre dos
    (`settlePlacements` en `core/roster.ts`). La devolución
    le deja un consejo a cada participante, haya ganado o no. Una vez por día alguien no se presenta, falla un
