@@ -185,7 +185,7 @@ export function dressCeremonies(items: ItemPlan[], rng: Rng): void {
     const own = rng.split(`item${item.ordinal}`);
     const [winner] = item.entrants;
     if (winner) winner.hometown = own.pick(PLACES);
-    item.verses = own.shuffle(VERSES).slice(0, 3);
+    item.verses = own.shuffle(VERSES[item.program.language]).slice(0, 3);
   }
 }
 

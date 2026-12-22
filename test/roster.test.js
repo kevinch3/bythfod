@@ -207,7 +207,7 @@ test('each ceremony winner has a fictional hometown and three verses', async () 
       assert.ok(PLACES.includes(item.entrants[0].hometown), `seed ${seed}: ${item.entrants[0].hometown}`);
       assert.equal(item.verses.length, 3);
       assert.equal(new Set(item.verses).size, 3);
-      for (const v of item.verses) assert.ok(VERSES.includes(v));
+      for (const v of item.verses) assert.ok(VERSES[item.program.language].includes(v), `${item.program.language}: ${v}`);
     }
   }
 });
