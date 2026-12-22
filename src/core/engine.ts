@@ -1,5 +1,5 @@
 import type { ItemPlan, Mishap, Placement, PlacementDraw } from './types.ts';
-import type { Rite, Segment } from './timeline.ts';
+import type { CeremonyScene, Rite, Segment, StageDirection } from './timeline.ts';
 // Show engine: steps a Segment[] with bythfod's rhythm (fades wrap ITEMS, not
 // segments). Pure module — no DOM/audio/network. step() mutates the state
 // object and returns effects (data) for main.js to interpret:
@@ -23,6 +23,8 @@ export type Effect =
   | { type: 'bulletin'; offstageIdx: number }
   /** The hosts call the hidden winner by pseudonym. */
   | { type: 'summon'; itemOrdinal: number; call: number }
+  /** A ceremony scene begins: the hosts say its line, if it has one. */
+  | { type: 'scene'; scene: CeremonyScene; itemOrdinal: number }
   /** The hosts say who got through the preliminary round. */
   | { type: 'prelim'; itemOrdinal: number }
   /** Something went wrong and the hosts explain it. */
@@ -96,7 +98,14 @@ function enterSegment(st: EngineState): Effect[] {
     case 'mishap':
       if (!s.mishap) return [];
       return [{ type: 'silence' }, { type: 'mishap', mishap: s.mishap, itemOrdinal: s.itemOrdinal, entrantIdx: s.entrantIdx ?? 0 }];
-    case 'rise': return [{ type: 'silence' }, { type: 'noise' }];
+    case 'scene': {
+      if (!s.scene) return [];
+      const fx: Effect[] = [s.music ? { type: 'music', piece: s.music } : { type: 'silence' }];
+      // The poet is found: the hall cheers and the result goes on the board, once.
+      if (s.scene === 'escort') fx.push({ type: 'noise' }, { type: 'award', itemOrdinal: s.itemOrdinal });
+      fx.push({ type: 'scene', scene: s.scene, itemOrdinal: s.itemOrdinal });
+      return fx;
+    }
     case 'recall': return [{ type: 'silence' }, { type: 'recall', itemOrdinal: s.itemOrdinal }];
     case 'perform': return [{ type: 'music', piece: s.music }];
     case 'applause': return [{ type: 'silence' }, { type: 'noise' }];
@@ -104,8 +113,6 @@ function enterSegment(st: EngineState): Effect[] {
     case 'award':
       st.lines = awardLines(st.itemsByOrdinal[s.itemOrdinal]);
       return [{ type: 'award', itemOrdinal: s.itemOrdinal }];
-    case 'ceremony':
-      return [{ type: 'music', piece: s.music }, { type: 'award', itemOrdinal: s.itemOrdinal }];
     default: return [];
   }
 }
@@ -243,6 +250,8 @@ export interface StageView {
   banner?: string | null;
   awardOrder?: Placement[];
   awardLineIdx?: number;
+  /** Ceremonies only: which scene the standing set shows. */
+  scene?: StageDirection['scene'];
 }
 
 export function stageState(st: EngineState): StageView {
@@ -252,14 +261,19 @@ export function stageState(st: EngineState): StageView {
   if (st.phase === 'fade-in' || st.phase === 'fade-out' || !s) return base;
 
   const stage = s.stage;
+  // A ceremony keeps one set on stage: every view of it says which scene it is in.
+  if (stage.scene) {
+    const phase = s.kind === 'applause' ? 'applause' : s.kind === 'summon' ? 'announcing' : 'performing';
+    // The hall goes dark while a spotlight looks for the winner.
+    const overlay = s.kind === 'summon' ? 0.45 : 0;
+    return { ...base, actType: stage.actType, n: stage.n, spotMode: stage.spotMode, phase, overlay, actT: st.timer, scene: stage.scene };
+  }
   switch (s.kind) {
     case 'rite':
       return { ...base, actType: stage.actType, n: stage.n, spotMode: stage.spotMode, phase: s.music ? 'performing' : 'announcing', overlay: 0, actT: st.timer };
     case 'mishap':
       // With a dead microphone the performer is already up there, and stays for the act.
       return { ...base, actType: stage.actType, n: stage.n, spotMode: stage.spotMode, phase: s.mishap === 'mic' ? 'performing' : 'announcing', overlay: 0, actT: st.timer };
-    case 'rise':
-      return { ...base, actType: stage.actType, n: stage.n, spotMode: stage.spotMode, phase: 'performing', overlay: 0, actT: st.timer };
     case 'intro':
     case 'bulletin':
     case 'prelim':
@@ -267,7 +281,6 @@ export function stageState(st: EngineState): StageView {
     case 'recall':
       return { ...base, actType: stage.actType, n: stage.n, spotMode: stage.spotMode, phase: 'announcing', overlay: 0 };
     case 'perform':
-    case 'ceremony':
       return { ...base, actType: stage.actType, n: stage.n, spotMode: stage.spotMode, phase: 'performing', banner: s.banner, overlay: 0, actT: st.timer };
     case 'applause':
       return { ...base, actType: stage.actType, n: stage.n, spotMode: stage.spotMode, phase: 'applause', overlay: 0, actT: st.timer };
@@ -296,7 +309,7 @@ export function juryState(st: EngineState) {
   const s = seg(st);
   const line = st.lines[st.lineIdx] ?? '';
   switch (s.kind) {
-    case 'intro': case 'bulletin': case 'recall': case 'perform': case 'applause': case 'mishap': case 'prelim':
+    case 'intro': case 'bulletin': case 'recall': case 'perform': case 'applause': case 'mishap': case 'prelim': case 'scene':
       return { mode: 'listening', line: '', lineT: 0 };
     case 'adjudicate':
       return { mode: 'speaking', line, lineT: st.lineClock };
