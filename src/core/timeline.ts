@@ -1,7 +1,7 @@
 // DayPlan → flat Segment[] the engine steps through. Pure module.
 // Segment: { kind, itemOrdinal, sessionId, entrantIdx?, dur, stage, music?, banner? }
 import { makeRng } from './rng.ts';
-import type { DayPlan, Entrant, Kind, Mishap, Rng } from './types.ts';
+import type { DayPlan, Entrant, ItemPlan, Kind, Mishap, Rng } from './types.ts';
 import { HYMNS, tuneLength } from '../render/hymns.ts';
 import { MUSIC_BY_KIND } from '../render/music.ts';
 
@@ -16,7 +16,25 @@ export interface StageDirection {
   actType: string;
   n: number;
   spotMode: string;
+  /** Ceremonies only: which scene the standing set is showing. */
+  scene?: CeremonyScene | 'summon' | 'applause';
 }
+
+/** The scenes a ceremony is made of, besides the calls for its winner. */
+export type CeremonyScene = 'court' | 'sword' | 'verdict' | 'escort' | 'poem' | 'song' | 'flowers' | 'gift';
+
+/** Which scenes each ceremony has, in order. The winner is called between the verdict and the escort. */
+export const CEREMONY_SCENES: Record<string, CeremonyScene[]> = {
+  bythfod: ['court', 'sword', 'verdict', 'escort', 'poem', 'song', 'flowers', 'gift'],
+  delyn: ['court', 'verdict', 'escort', 'poem', 'song', 'gift'],
+};
+
+/** How long each scene lasts, in seconds. */
+export const SCENE_DUR: Record<CeremonyScene, number> = {
+  court: 8, sword: 12, verdict: 14, escort: 14, poem: 14, song: 16, flowers: 14, gift: 6,
+};
+const CALL_DUR = 5;
+const CEREMONY_APPLAUSE = 6;
 
 /** The opening, the closing and the hymns between sessions belong to no programme item; these stand in for one. */
 export const OPENING = 0;
@@ -28,7 +46,7 @@ export type Rite = 'welcome' | 'tribute' | 'honour' | 'farewell' | 'anthem' | 'h
 
 /** One beat of the show. `dur` is seconds at speed 1. */
 export interface Segment {
-  kind: 'intro' | 'bulletin' | 'perform' | 'applause' | 'recall' | 'adjudicate' | 'award' | 'ceremony' | 'rite' | 'summon' | 'rise' | 'mishap' | 'prelim';
+  kind: 'intro' | 'bulletin' | 'perform' | 'applause' | 'recall' | 'adjudicate' | 'award' | 'rite' | 'summon' | 'scene' | 'mishap' | 'prelim';
   itemOrdinal: number;
   sessionId: string;
   dur: number;
@@ -37,6 +55,8 @@ export interface Segment {
   /** Bulletins only: which of the plan's off-stage results is read. */
   offstageIdx?: number;
   rite?: Rite;
+  /** Ceremony scenes only. */
+  scene?: CeremonyScene;
   /** Summons only: which call this is, from 1. */
   call?: number;
   /** Mishaps only: what went wrong; `entrantIdx` says to whom. */
@@ -68,7 +88,6 @@ function stageFor(kind: Kind, entrant: Entrant, music: string): StageDirection {
     }
     case 'instrumental':
       return { actType: INSTRUMENTAL_ACT[music as keyof typeof INSTRUMENTAL_ACT] ?? 'duo', n: 2, spotMode: 'center' };
-    case 'ceremony': return { actType: 'ceremoni', n: 1, spotMode: 'center' };
     default: return { actType: 'solo', n: 1, spotMode: 'center' };
   }
 }
@@ -137,6 +156,26 @@ function closingSegments(sessionId: string, honours: number): Segment[] {
   ];
 }
 
+/** The scenes of a ceremony, with the calls for its winner before they are fetched. */
+function ceremonySegments(item: ItemPlan, base: { itemOrdinal: number; sessionId: string }, root: Rng): Segment[] {
+  const set = (scene: StageDirection['scene']): StageDirection => ({ actType: 'ceremoni', n: 1, spotMode: 'center', scene });
+  // Only a pseudonym is known for the main prize: it is called until its owner stands up.
+  // Anyone else is called once, by name.
+  const calls = item.entrants[0]?.pseudonym ? root.split('summons').int(1, MAX_CALLS) : 1;
+  const song = root.split('ceremony').split(`song${item.ordinal}`).pick(Object.keys(HYMNS));
+  const music: Partial<Record<CeremonyScene, string>> = { court: 'ceremoni', song, flowers: 'delynnewydd' };
+  const out: Segment[] = [];
+  for (const scene of CEREMONY_SCENES[item.program.ceremony ?? ''] ?? CEREMONY_SCENES.delyn) {
+    if (scene === 'escort') {
+      for (let call = 1; call <= calls; call++) out.push({ ...base, kind: 'summon', call, dur: CALL_DUR, stage: set('summon') });
+    }
+    const piece = music[scene];
+    out.push({ ...base, kind: 'scene', scene, dur: SCENE_DUR[scene], stage: set(scene), ...(piece ? { music: piece } : {}) });
+  }
+  out.push({ ...base, kind: 'applause', dur: CEREMONY_APPLAUSE, stage: set('applause') });
+  return out;
+}
+
 /** Time for the jury to say something to every entrant, in seconds. */
 export function feedbackTime(entrants: number): number {
   return 7 + 6 * entrants;
@@ -184,15 +223,8 @@ export function buildTimeline(dayPlan: DayPlan): Segment[] {
         : `COMP.${compNo} · ${item.program.label.toUpperCase()}`;
 
       if (kind === 'ceremony') {
-        segments.push({ ...base, kind: 'intro', dur: 6, banner, stage: { actType: 'announcer', n: 2, spotMode: 'announcer' } });
-        if (item.entrants[0]?.pseudonym) {
-          // Only the pseudonym is known: it is called until its owner stands up.
-          const calls = root.split('summons').int(1, MAX_CALLS);
-          for (let call = 1; call <= calls; call++) segments.push({ ...base, kind: 'summon', call, dur: 5, stage: HOSTS });
-          segments.push({ ...base, kind: 'rise', dur: 6, stage: { actType: 'poet', n: 1, spotMode: 'center' } });
-        }
-        segments.push({ ...base, kind: 'ceremony', dur: 30, banner, music: 'ceremoni', stage: stageFor(kind, item.entrants[0], 'ceremoni') });
-        segments.push({ ...base, kind: 'applause', dur: 5.8, stage: { actType: 'ceremoni', n: 1, spotMode: 'center' } });
+        segments.push({ ...base, kind: 'intro', dur: 6, banner, stage: HOSTS });
+        segments.push(...ceremonySegments(item, base, root));
         readVerdicts(at);
         continue;
       }
