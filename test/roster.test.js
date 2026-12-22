@@ -196,3 +196,27 @@ test('a lone entrant can miss the first prize but never shares one', () => {
   assert.deepEqual([...places].sort(), ['1', '2']);
   assert.equal(settlePlacements('desierto', makeRng(1)), 'desierto');
 });
+
+// ── Ceremonies: who the winner is and what they wrote ─────────────────────
+
+test('each ceremony winner has a fictional hometown and three verses', async () => {
+  const { PLACES } = await import('../src/core/names.ts');
+  const { VERSES } = await import('../src/core/verses.ts');
+  for (let seed = 1; seed <= 20; seed++) {
+    for (const item of flat(generateDayPlan(PROGRAM, seed)).filter(i => i.program.kind === 'ceremony')) {
+      assert.ok(PLACES.includes(item.entrants[0].hometown), `seed ${seed}: ${item.entrants[0].hometown}`);
+      assert.equal(item.verses.length, 3);
+      assert.equal(new Set(item.verses).size, 3);
+      for (const v of item.verses) assert.ok(VERSES[item.program.language].includes(v), `${item.program.language}: ${v}`);
+    }
+  }
+});
+
+test('dressing the ceremonies changes no names or winners', async () => {
+  const { readFileSync } = await import('node:fs');
+  const before = JSON.parse(readFileSync(new URL('./fixtures/day-names.json', import.meta.url)));
+  for (let seed = 1; seed <= 30; seed++) {
+    const now = flat(generateDayPlan(PROGRAM, seed)).map(i => [i.ordinal, i.entrants.map(e => e.displayName), i.placements]);
+    assert.deepEqual(now, before[seed], `seed ${seed}`);
+  }
+});

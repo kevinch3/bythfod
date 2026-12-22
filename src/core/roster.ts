@@ -9,7 +9,8 @@ import { makeRng } from './rng.ts';
 import type {
   DayPlan, Entrant, Honour, ItemPlan, Kind, Mishap, OffstageComp, OffstageResult, Placement, PlacementDraw, PlacementResult, Program, ProgramItem, Rng,
 } from './types.ts';
-import { makeNameGen } from './names.ts';
+import { makeNameGen, PLACES } from './names.ts';
+import { VERSES } from './verses.ts';
 
 const GROUP_SIZES = {
   coro: [6, 12], conjunto: [3, 6], parti: [4, 8], dawns: [2, 10],
@@ -173,7 +174,19 @@ export function generateDayPlan(
     if (entrant && kind === 'absent') entrant.absent = true;
   }
 
+  dressCeremonies(sessions.flatMap(s => s.items), root.split('ceremony'));
+
   return { seed, sessions, offstage, president, mishaps, honours: pickHonours(sessions.flatMap(s => s.items), root.split('honours')) };
+}
+
+/** Where each ceremony winner comes from, and the lines of their poem read on stage. */
+export function dressCeremonies(items: ItemPlan[], rng: Rng): void {
+  for (const item of items.filter(i => i.program.kind === 'ceremony')) {
+    const own = rng.split(`item${item.ordinal}`);
+    const [winner] = item.entrants;
+    if (winner) winner.hometown = own.pick(PLACES);
+    item.verses = own.shuffle(VERSES[item.program.language]).slice(0, 3);
+  }
 }
 
 /** How many competitions a day were thinned out beforehand. */

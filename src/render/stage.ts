@@ -12,6 +12,8 @@ export interface StageState {
   spotMode: string;
   actT: number;
   banner?: string | null;
+  /** Ceremonies only: which scene the standing set shows. */
+  scene?: string;
 }
 
 /** A per-frame updater: given the frame counter and current state, mutate DOM. */
@@ -74,6 +76,8 @@ const PROPS: Record<string, { w: number; h: number; svg: string }> = {
   podium: { w: 84, h: 96, svg: `<path d="M10 20h64l-6 76H16z" fill="#4B2F18"/><path d="M4 8h76v14H4z" fill="#6B4726"/><path d="M26 44h32" stroke="#B58A3A" stroke-width="3"/>` },
   atril: { w: 70, h: 104, svg: `<path d="M35 34v64M18 100h34" stroke="#2A335A" stroke-width="6" stroke-linecap="round"/><path d="M6 10h58l-4 26H10z" fill="#1C2648"/><path d="M6 10h58" stroke="#1FB5A6" stroke-width="4"/>` },
   piano: { w: 240, h: 130, svg: `<path d="M6 44q60-34 150-30t78 34v26H6z" fill="#0A0C14"/><path d="M6 44q60-34 150-30t78 34" fill="none" stroke="#2A335A" stroke-width="2"/><rect x="6" y="70" width="228" height="12" fill="#F5F3EE"/><path d="M22 82v46M218 82v46M120 82v46" stroke="#0A0C14" stroke-width="8"/>` },
+  steps: { w: 86, h: 70, svg: `<path d="M4 70V50h78v20z" fill="#4B2F18"/><path d="M12 50V30h62v20z" fill="#5A3A1E"/><path d="M20 30V10h46v20z" fill="#6B4726"/><path d="M4 50h78M12 30h62M20 10h46" stroke="#B58A3A" stroke-width="2" opacity=".5"/>` },
+  sword: { w: 96, h: 110, svg: `<path d="M6 16h50" stroke="#3B2412" stroke-width="9" stroke-linecap="round"/><path d="M56 16h24" stroke="#D9DEE8" stroke-width="5"/><path d="M80 9v14" stroke="#B58A3A" stroke-width="5" stroke-linecap="round"/><path d="M80 16h12" stroke="#B58A3A" stroke-width="6" stroke-linecap="round"/>` },
   throne: { w: 130, h: 200, svg: `<path d="M22 6q43-12 86 0v110H22z" fill="#5A3A1E"/><path d="M34 20q31-8 62 0v84H34z" fill="#7A1528"/><path d="M10 110h110v34H10z" fill="#6B4726"/><path d="M16 144v54M114 144v54" stroke="#4B2F18" stroke-width="12"/><circle cx="22" cy="6" r="8" fill="#B58A3A"/><circle cx="108" cy="6" r="8" fill="#B58A3A"/>` },
 };
 
@@ -88,6 +92,9 @@ export class StageRend {
   private _prevPhase: string | null;
   private _anims: Anim[];
   private _sparkling: boolean;
+  /** Ceremonies only: the scene the standing set is showing. */
+  private _scene: string;
+  private readonly _sweep: HTMLElement;
   /** The stage's fixed layers, by id suffix. */
   private readonly L: Record<string, HTMLElement>;
 
@@ -97,6 +104,10 @@ export class StageRend {
     this._prevPhase  = null;
     this._anims      = [];   // [(f, state) => void]  per-frame updaters
     this._sparkling  = false;
+    this._scene      = '';
+    // A spotlight that looks for the winner in the dark hall: above the dimming.
+    this._sweep = this._el('div', 'sweep');
+    stageEl.append(this._sweep);
 
     this.L = {};
     ['bg','floor','risers','curtains','performers','spots','audience','overlay','sparkles']
@@ -111,8 +122,11 @@ export class StageRend {
   render(state: StageState): void {
     const f = ++this.f;
 
+    // A ceremony keeps its set from scene to scene: only who is where changes.
+    const sameSet = state.actType === 'ceremoni' && this._prevType === 'ceremoni';
+    this._scene = state.scene ?? '';
     // Rebuild performer DOM only when act or phase changes
-    if (state.actType !== this._prevType || state.phase !== this._prevPhase) {
+    if (!sameSet && (state.actType !== this._prevType || state.phase !== this._prevPhase)) {
       this._prevType  = state.actType;
       this._prevPhase = state.phase;
       this._buildPerfs(state);
@@ -123,6 +137,7 @@ export class StageRend {
 
     // Per-frame animations
     this._anims.forEach(fn => fn(f, state));
+    if (state.actType !== 'ceremoni') this._sweep.style.opacity = '0';
 
     // Overlay fade
     this.L.overlay.style.opacity = String(state.overlay ?? 0);
@@ -174,10 +189,9 @@ export class StageRend {
       case 'trio':      this._trio(anim);            break;
       case 'dancer':    this._dancer(n || 1, anim);  break;
       case 'longways':  this._longways(anim);        break;
-      case 'ceremoni':  this._ceremoni(anim);        break;
+      case 'ceremoni':  this._ceremoni();            break;
       case 'announcer': this._announcer();           break;
       case 'president': this._president();           break;
-      case 'poet':      this._poetRises();           break;
       case 'empty':     /* bare dim stage while the jury speaks */ break;
     }
 
@@ -365,41 +379,110 @@ export class StageRend {
     this.L.performers.append(this._prop('throne', 128, 128), this._person(128, 134, 2, 1));
   }
 
-  /** The hidden winner stands up among the audience. */
-  _poetRises(): void {
-    const poet = this._person(128, 187, 2, 0);
-    this.L.performers.append(poet);
-    this._anims.push((_f, state) => {
-      const p = Math.min(1, (state.actT || 0) / 1.6);
-      poet.style.transform = `translateY(${(1 - p) * (1 - p) * 130}px)`;
-    });
-  }
-
-  _ceremoni(anim: boolean): void {
-    const throne     = this._prop('throne', 128, 128);
-    const trumpeter  = this._person(80, 132, 4, 3);
-    const tr         = this._prop('trumpet', 80, 132.5);
-    const folkGroup  = [70, 99, 128, 157, 186].map((x, i) => {
-      const el = this._folkFig(x, 146, i, false);
-      el.style.opacity = '0';
+  /**
+   * The ceremony's standing set: the chair, the bardic circle behind it, a
+   * lectern and the steps up from the hall. Built once; each scene only moves
+   * people about. Everything is worked out from the scene and its clock, so a
+   * jump into the middle of a ceremony finds everyone where they should be.
+   */
+  _ceremoni(): void {
+    const S = StageRend.S;
+    const throne = this._prop('throne', 128, 128);
+    // The bardic circle, in pale robes, in a half moon behind the chair.
+    const circle = Array.from({ length: 9 }, (_, i) => {
+      const dx = (i - 4) * 14;
+      const el = this._person(128 + dx, 121 + Math.abs(dx) / 9, i + 1, 0);
+      el.style.setProperty('--robe', i % 2 ? '#8796BF' : '#7A8AB5');
       return el;
     });
-    const poet = this._person(128, 134, 2, 0);
-    poet.style.opacity = '0';
+    const lectern = this._prop('atril', 178, 143);
+    const reader = this._person(178, 139, 3, 1);
+    const steps = this._prop('steps', 160, 188);
+    const swordBearers = [this._person(114, 141, 0, 2), this._person(142, 141, 4, 3)];
+    const sword = this._prop('sword', 128, 141.5);
+    const poet = this._person(150, 190, 2, 4);
+    const escorts = [this._person(150, 190, 5, 1), this._person(150, 190, 1, 2)];
+    for (const el of escorts) el.style.scale = '.74';
+    const girls = Array.from({ length: 6 }, (_, i) => {
+      const el = this._figure('person folk female', 128, 148,
+        `--skin:${StageRend.SKINS[i % 6]};--hair:${StageRend.HAIRS[(i + 2) % 6]};--folk-sc:#F2F0EA`,
+        FIG_FOLK_F + `<circle cx="${i % 2 ? 6 : 54}" cy="70" r="7" fill="#E05A8A"/><circle cx="${i % 2 ? 6 : 54}" cy="70" r="3" fill="#FFD34D"/>`);
+      el.style.scale = '.7';
+      return el;
+    });
+    const giver = this._person(156, 137, 1, 3, FIG_FRONT + `<rect x="6" y="74" width="20" height="16" rx="2" fill="#B3284F"/><path d="M16 74v16M6 82h20" stroke="#FFD34D" stroke-width="2"/>`);
 
-    this.L.performers.append(throne, trumpeter, tr, ...folkGroup, poet);
+    this.L.performers.append(throne, ...circle, lectern, reader, steps, ...swordBearers, sword, poet, ...escorts, ...girls, giver);
+
+    const show = (el: HTMLElement, on: boolean) => { el.style.opacity = on ? '1' : '0'; };
+    const lerp = (a: number, b: number, t: number) => a + (b - a) * Math.max(0, Math.min(1, t));
+    // The poet's walk while being fetched: from their seat in the hall, up the steps, to the chair.
+    const PATH: [number, number, number][] = [ // [progress, x, footY]
+      [0.15, 150, 190], [0.45, 160, 188], [0.6, 160, 171], [0.9, 128, 134],
+    ];
+    const along = (p: number): [number, number] => {
+      if (p <= PATH[0]![0]) return [PATH[0]![1], PATH[0]![2]];
+      for (let i = 1; i < PATH.length; i++) {
+        const [p1, x1, y1] = PATH[i]!, [p0, x0, y0] = PATH[i - 1]!;
+        if (p <= p1) { const t = (p - p0) / (p1 - p0); return [lerp(x0, x1, t), lerp(y0, y1, t)]; }
+      }
+      return [128, 134];
+    };
 
     this._anims.push((f, state) => {
+      const scene = this._scene;
       const t = state.actT || 0;
-      trumpeter.style.opacity = t < 13 ? '1' : '0';
-      tr.style.opacity        = t < 13 ? '1' : '0';
-      folkGroup.forEach(el => { el.style.opacity = (t >= 7 && t < 22) ? '1' : '0'; });
-      poet.style.opacity      = t >= 13 ? '1' : '0';
+      const before = ['', 'court', 'sword', 'verdict', 'summon'].includes(scene);
+      const p = scene === 'escort' ? t / 14 : before ? 0 : 1;
 
-      if (anim) {
-        const y = Math.sin(f * .07) * 1.5;
-        trumpeter.style.transform = tr.style.transform = `translateY(${y}px)`;
-        if (t >= 13) poet.style.transform = `translateY(${Math.sin(f * .04) * 1.2}px)`;
+      show(reader, scene === 'verdict' || scene === 'poem');
+      for (const el of [...swordBearers, sword]) show(el, scene === 'sword');
+      show(giver, scene === 'gift');
+      girls.forEach((el, i) => {
+        show(el, scene === 'flowers');
+        if (scene !== 'flowers') return;
+        const a = t * 1.1 + (i / girls.length) * Math.PI * 2;
+        this._place(el, 128 + Math.cos(a) * 26, 150 + Math.sin(a) * 5);
+      });
+
+      // The circle sways while the hymn is sung.
+      circle.forEach((el, i) => {
+        el.style.transform = scene === 'song' ? `translateY(${Math.sin(f * .05 + i) * 1.5}px)` : '';
+      });
+
+      // The poet: unseen until fetched, then walked to the chair and seated.
+      show(poet, !before);
+      const [px, py] = along(p);
+      this._place(poet, px, py);
+      // Standing up among the audience, before the escort arrives.
+      poet.style.transform = scene === 'escort' && p < 0.15 ? `translateY(${(1 - p / 0.15) ** 2 * 130}px)` : '';
+
+      // The two young escorts come down the steps to fetch them, then flank the chair.
+      escorts.forEach((el, i) => {
+        show(el, !before);
+        const side = i ? 1 : -1;
+        if (p >= 0.9 || !before && scene !== 'escort') { this._place(el, 128 + side * 20, 137); return; }
+        if (p < 0.3) {
+          // From the top of the steps down to the poet's row.
+          const k = Math.max(0, (p - 0.1) / 0.2);
+          this._place(el, lerp(160 + side * 4, px + side * 9, k), lerp(171, py, k));
+          return;
+        }
+        this._place(el, px + side * 9, py + 1);
+      });
+
+      // In the dark, a spotlight sweeps the hall; once found, it stays on the poet.
+      const sweep = this._sweep;
+      if (scene === 'summon') {
+        sweep.style.opacity = '1';
+        sweep.style.left = `${720 + Math.sin(t * 1.3) * 520}px`;
+        sweep.style.top = '770px';
+      } else if (scene === 'escort' && p < 0.45) {
+        sweep.style.opacity = '.8';
+        sweep.style.left = `${208 + px * S}px`;
+        sweep.style.top = `${36 + py * S - 40}px`;
+      } else {
+        sweep.style.opacity = '0';
       }
     });
   }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { announcement, mishapLine, offstageResult, prelimLine, summonLine, verdictCall } from '../src/core/announce.ts';
+import { announcement, mishapLine, offstageResult, prelimLine, sceneLine, summonLine, verdictCall } from '../src/core/announce.ts';
 import { PROGRAM } from '../src/core/program.ts';
 import { generateDayPlan } from '../src/core/roster.ts';
 import { createEngine, start, step } from '../src/core/engine.ts';
@@ -66,4 +66,23 @@ test('the preliminary result says how many were heard and names everyone who got
     assert.ok(text.includes(String(item.prelim.heard)));
     for (const e of item.entrants) assert.ok(text.includes(e.displayName));
   }
+});
+
+test('scene lines never name a real place and read the chosen verses', () => {
+  const item = items.find(i => i.program.ceremony === 'bythfod');
+  assert.ok(sceneLine('escort', item).text.includes(item.entrants[0].hometown));
+  assert.ok(sceneLine('escort', item).text.includes(item.entrants[0].displayName));
+  for (const v of item.verses) assert.ok(sceneLine('poem', item).text.includes(v));
+  for (const scene of ['court', 'song', 'flowers']) assert.equal(sceneLine(scene, item), null);
+  for (const scene of ['sword', 'verdict', 'escort', 'poem', 'gift']) {
+    const { text } = sceneLine(scene, item);
+    assert.doesNotMatch(text, /silencio|oraci[oó]n|gweddi|undefined/i, scene);
+  }
+  assert.doesNotMatch(sceneLine('verdict', item).text, new RegExp(item.entrants[0].displayName));
+});
+
+test('the harp winner is called by name', () => {
+  const { text } = summonLine('Ana Rees', 1, true);
+  assert.ok(text.includes('Ana Rees'));
+  assert.ok(!text.includes('«'));
 });

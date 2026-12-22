@@ -221,3 +221,43 @@ test('a shared prize names everyone, and a first prize nobody won is still annou
   assert.equal(withheld.lines.length, 2, 'one line per announced place');
   assert.match(withheld.lines[1], /Primer premio: desierto/);
 });
+
+// ── Ceremonies ────────────────────────────────────────────────────────────
+
+test('a ceremony records its result once, when the poet is fetched', async () => {
+  const { PROGRAM } = await import('../src/core/program.ts');
+  const { generateDayPlan } = await import('../src/core/roster.ts');
+  const { buildTimeline } = await import('../src/core/timeline.ts');
+  const plan = generateDayPlan(PROGRAM, 42);
+  const items = plan.sessions.flatMap(s => s.items);
+  const main = items.find(i => i.program.ceremony === 'bythfod');
+  const segs = buildTimeline(plan);
+  const st = createEngine(segs, { itemsByOrdinal: Object.fromEntries(items.map(i => [i.ordinal, i])) });
+  start(st);
+  const awards = [];
+  for (let i = 0; i < 100000 && st.phase !== 'done'; i++) {
+    for (const fx of step(st, 0.1)) {
+      if (fx.type === 'award' && fx.itemOrdinal === main.ordinal) awards.push(segs[st.cursor].scene);
+    }
+  }
+  assert.equal(st.phase, 'done', 'the whole day ran');
+  assert.deepEqual(awards, ['escort']);
+});
+
+test('the hall goes dark while the poet is called', () => {
+  const set = scene => ({ actType: 'ceremoni', n: 1, spotMode: 'center', scene });
+  const segs = [
+    { itemOrdinal: 1, sessionId: 's', kind: 'intro', dur: 1, stage: stg('announcer', 2, 'announcer') },
+    { itemOrdinal: 1, sessionId: 's', kind: 'summon', call: 1, dur: 2, stage: set('summon') },
+    { itemOrdinal: 1, sessionId: 's', kind: 'scene', scene: 'poem', dur: 2, stage: set('poem') },
+  ];
+  const st = createEngine(segs, { itemsByOrdinal: { 1: ITEMS[1] } });
+  start(st); run(st, 1.4 + 1.2);
+  assert.equal(segs[st.cursor].kind, 'summon');
+  assert.equal(stageState(st).overlay, 0.45);
+  assert.equal(stageState(st).scene, 'summon');
+  assert.equal(stageState(st).actType, 'ceremoni');
+  run(st, 2);
+  assert.equal(stageState(st).scene, 'poem');
+  assert.equal(stageState(st).overlay, 0);
+});

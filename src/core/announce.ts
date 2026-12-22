@@ -1,4 +1,4 @@
-import type { Rite } from './timeline.ts';
+import type { CeremonyScene, Rite } from './timeline.ts';
 import type { DayPlan, ItemPlan, LanguageCode, Mishap, OffstageResult } from './types.ts';
 // What the announcer says as an item takes the stage. Pure module: main.ts
 // hands the result to the synth, which says it in made-up speech and captions it.
@@ -62,8 +62,12 @@ export function riteLine(rite: Rite, { president, honours }: DayPlan, honourIdx 
   }
 }
 
-/** The hosts look for the hidden winner; `call` counts from 1. */
-export function summonLine(pseudonym: string, call: number): Announcement {
+/**
+ * The hosts look for the hidden winner; `call` counts from 1. A winner with no
+ * pseudonym (`byName`) is simply asked up once.
+ */
+export function summonLine(pseudonym: string, call: number, byName = false): Announcement {
+  if (byName) return { text: `Pedimos a ${pseudonym} que se acerque al escenario.`, lang: 'es' };
   const text = call === 1 ? `Que se ponga de pie «${pseudonym}».`
     : call === 2 ? `Por segunda vez: que se ponga de pie «${pseudonym}».`
     : `Por tercera y última vez: ¿dónde está «${pseudonym}»?`;
@@ -97,4 +101,39 @@ export function prelimLine({ entrants, prelim, program: { language: lang } }: It
     ? `Rhagbrawf: ${prelim?.heard} yn cystadlu. Ar y llwyfan: ${list}.`
     : `En la preliminar se presentaron ${prelim?.heard}. Llegan al escenario ${list}.`;
   return { text, lang };
+}
+
+/**
+ * What is said at each ceremony scene, in the ceremony's language; null when the
+ * music speaks. Everything here is invented: no real ceremony's words.
+ */
+export function sceneLine(scene: CeremonyScene, item: ItemPlan): Announcement | null {
+  const lang = item.program.language;
+  const winner = item.entrants[0];
+  const name = winner?.displayName ?? '';
+  const from = winner?.hometown ?? '';
+  const lines: Partial<Record<CeremonyScene, Record<LanguageCode, string>>> = {
+    sword: {
+      es: '¿Hay paz? ¡Paz! ¿Hay paz? ¡Paz! ¿Hay paz? ¡Paz!',
+      cy: 'A oes heddwch? Heddwch! A oes heddwch? Heddwch! A oes heddwch? Heddwch!',
+    },
+    verdict: {
+      es: 'El jurado leyó todos los trabajos. Uno se eleva sobre los demás y merece el premio.',
+      cy: "Darllenodd y beirniad bob cerdd. Mae un yn codi uwchlaw'r lleill ac yn haeddu'r wobr.",
+    },
+    escort: {
+      es: `Ganó ${name}, de ${from}. Sus acompañantes lo llevan al escenario.`,
+      cy: `Yr enillydd yw ${name}, o ${from}. Dyma'r osgordd yn ei arwain i'r llwyfan.`,
+    },
+    poem: {
+      es: (item.verses ?? []).join(' '),
+      cy: (item.verses ?? []).join(' '),
+    },
+    gift: {
+      es: `La comisión entrega a ${name} un recuerdo de esta noche.`,
+      cy: `Mae'r pwyllgor yn cyflwyno rhodd i ${name}.`,
+    },
+  };
+  const line = lines[scene];
+  return line ? { text: line[lang], lang } : null;
 }

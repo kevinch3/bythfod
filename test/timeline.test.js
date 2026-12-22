@@ -33,15 +33,6 @@ test('a competitive item expands to intro, per-entrant perform+applause, recall,
   assert.equal(finale.stage.actType, 'empty', 'winners applause happens with the stage clear');
 });
 
-test('ceremony items expand to intro, ceremony, applause', () => {
-  const cer = items.find(i => i.program.kind === 'ceremony');
-  assert.deepEqual(byItem(cer.ordinal).map(s => s.kind), ['intro', 'ceremony', 'applause']);
-  const seg = byItem(cer.ordinal)[1];
-  assert.equal(seg.dur, 30);
-  assert.equal(seg.music, 'ceremoni');
-  assert.equal(seg.stage.actType, 'ceremoni');
-});
-
 test('durations follow the plan: performs 8-14s, award scales with placements', () => {
   for (const item of items) {
     for (const seg of byItem(item.ordinal)) {
@@ -184,7 +175,7 @@ test('the second and third sessions start with a different hymn, sung to its end
   }
 });
 
-test('the main ceremony calls its hidden winner one to three times before they stand', () => {
+test('the main ceremony runs its scenes in order', () => {
   const counts = new Set();
   for (const { day, segs } of days) {
     const [hidden, ...others] = day.sessions.flatMap(s => s.items).filter(i => i.entrants.some(e => e.pseudonym));
@@ -194,10 +185,52 @@ test('the main ceremony calls its hidden winner one to three times before they s
     const calls = own.filter(s => s.kind === 'summon').map(s => s.call);
     counts.add(calls.length);
     assert.deepEqual(calls, [1, 2, 3].slice(0, calls.length));
-    assert.deepEqual(own.map(s => s.kind), ['intro', ...calls.map(() => 'summon'), 'rise', 'ceremony', 'applause']);
-    assert.equal(segs.filter(s => s.kind === 'summon').length, calls.length);
+    assert.deepEqual(own.map(s => s.scene ?? s.kind), [
+      'intro', 'court', 'sword', 'verdict', ...calls.map(() => 'summon'),
+      'escort', 'poem', 'song', 'flowers', 'gift', 'applause',
+    ]);
+    assert.equal(own.reduce((t, s) => t + s.dur, 0), 110 + 5 * calls.length);
   }
   assert.deepEqual([...counts].sort(), Array.from({ length: MAX_CALLS }, (_, i) => i + 1));
+});
+
+test('the harp ceremony is shorter, with one call by name', () => {
+  for (const { day, segs } of days) {
+    const harp = day.sessions.flatMap(s => s.items).find(i => i.program.ceremony === 'delyn');
+    const own = segs.filter(s => s.itemOrdinal === harp.ordinal);
+    assert.deepEqual(own.map(s => s.scene ?? s.kind), ['intro', 'court', 'verdict', 'summon', 'escort', 'poem', 'song', 'gift', 'applause']);
+    assert.equal(own.reduce((t, s) => t + s.dur, 0), 89);
+  }
+});
+
+test('a ceremony keeps one set on stage', () => {
+  for (const { day, segs } of days.slice(0, 10)) {
+    for (const cer of day.sessions.flatMap(s => s.items).filter(i => i.program.kind === 'ceremony')) {
+      for (const s of segs.filter(x => x.itemOrdinal === cer.ordinal && x.kind !== 'intro')) {
+        assert.equal(s.stage.actType, 'ceremoni', `${s.kind}/${s.scene}`);
+        assert.ok(s.stage.scene, `${s.kind} has no scene`);
+      }
+    }
+  }
+});
+
+test('ceremony scenes play the court fanfare, a hymn and a dance', () => {
+  for (const { day, segs } of days.slice(0, 10)) {
+    const main = day.sessions.flatMap(s => s.items).find(i => i.program.ceremony === 'bythfod');
+    const own = segs.filter(s => s.itemOrdinal === main.ordinal);
+    assert.equal(own.find(s => s.scene === 'court').music, 'ceremoni');
+    assert.ok(HYMNS[own.find(s => s.scene === 'song').music]);
+    assert.equal(own.find(s => s.scene === 'flowers').music, 'delynnewydd');
+  }
+});
+
+test('competitions keep their music and order', async () => {
+  const { readFileSync } = await import('node:fs');
+  const before = JSON.parse(readFileSync(new URL('./fixtures/perform-music.json', import.meta.url)));
+  for (let seed = 1; seed <= 30; seed++) {
+    const now = buildTimeline(generateDayPlan(PROGRAM, seed)).filter(s => s.kind === 'perform').map(s => [s.itemOrdinal, s.entrantIdx, s.music]);
+    assert.deepEqual(now, before[seed], `seed ${seed}`);
+  }
 });
 
 test('each day has one mishap of each kind, in different competitions', () => {

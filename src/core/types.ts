@@ -82,6 +82,8 @@ export interface Entrant {
   pseudonym?: string;
   /** On the programme, but not in the hall when called. */
   absent?: boolean;
+  /** Ceremony winners only: the (fictional) place they come from. */
+  hometown?: string;
 }
 
 /** One entrant's result. */
@@ -106,6 +108,8 @@ export interface ItemPlan {
   placements: PlacementResult;
   /** Held before the day: how many were heard. `entrants` are the ones who got through. */
   prelim?: { heard: number };
+  /** Ceremonies only: the lines of the winning poem read on stage. */
+  verses?: string[];
 }
 
 export interface PlanSession {
