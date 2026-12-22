@@ -56,3 +56,8 @@
   #l-audience.applause .a-hand { animation: none; }
   .flash { animation: none; }
 }
+
+/* Ceremonies: the spotlight that looks for the winner in the dark hall. */
+.sweep { position: absolute; width: 260px; height: 150px; margin: -75px 0 0 -130px; border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255, 233, 176, .55), rgba(255, 233, 176, 0));
+  pointer-events: none; opacity: 0; transition: opacity .5s; mix-blend-mode: screen; }
