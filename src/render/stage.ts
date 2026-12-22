@@ -3,6 +3,8 @@
 // S and offset inside the 1440×900 frame by #l-performers (see stage.css); the
 // fixed scenery below is drawn straight in frame pixels.
 // Contract: render({actType, phase, overlay, banner, spotMode, n, actT}).
+import { formation, FLOWERS_KNEEL, type Dance } from './choreo.ts';
+
 /** What the engine asks the stage to draw. */
 export interface StageState {
   actType: string;
@@ -29,7 +31,10 @@ const SCENE = {
   floor: SVG(
     `<defs><linearGradient id="g-floor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7A4E26"/><stop offset="1" stop-color="#2E1B0E"/></linearGradient></defs>` +
     `<rect y="552" width="1440" height="258" fill="url(#g-floor)"/>` +
-    `<path d="M0 590h1440M0 644h1440M0 716h1440" stroke="#1E1209" stroke-width="2" opacity=".6"/>` +
+    `<path d="M0 590h1440M0 644h1440" stroke="#1E1209" stroke-width="2" opacity=".6"/>` +
+    // The front edge of the stage, and the hall floor below it.
+    `<rect y="716" width="1440" height="5" fill="#C29A55" opacity=".45"/><rect y="721" width="1440" height="34" fill="#24150A"/>` +
+    `<rect y="755" width="1440" height="53" fill="#120C08"/>` +
     `<rect y="808" width="1440" height="92" fill="#04060D"/>`),
   risers: SVG(
     `<rect x="330" y="440" width="780" height="58" fill="#3B2412"/><rect x="330" y="440" width="780" height="7" fill="#5A3A1E"/>` +
@@ -53,6 +58,13 @@ const FIG_FRONT =
   `<path class="f-robe" d="M8 62q22-22 44 0l4 86H4z"/><path class="f-light" d="M8 62q22-22 44 0l1 20q-23-14-46 0z"/>` +
   `<ellipse class="f-skin" cx="30" cy="26" rx="15" ry="18"/><path class="f-hair" d="M15 24q0-20 15-20t15 20q-15-12-30 0z"/>` +
   `<path class="f-shade" d="M30 8a15 18 0 0 1 15 18a15 18 0 0 1-15 18z"/>`;
+/** Someone sitting in the chair, facing the hall: head lower, lap and shins showing. */
+const FIG_SEATED =
+  `<ellipse class="f-shadow" cx="30" cy="147" rx="22" ry="4"/>` +
+  `<path class="f-trousers" d="M15 104h11v42h-11zM34 104h11v42H34z"/><path class="f-hair" d="M13 142h14v6H13zM33 142h14v6H33z"/>` +
+  `<path class="f-robe" d="M10 80q20-18 40 0l3 30H7z"/><path class="f-light" d="M10 80q20-18 40 0v14q-20-12-40 0z"/>` +
+  `<ellipse class="f-skin" cx="30" cy="48" rx="15" ry="18"/><path class="f-hair" d="M15 46q0-20 15-20t15 20q-15-12-30 0z"/>` +
+  `<path class="f-shade" d="M30 30a15 18 0 0 1 15 18a15 18 0 0 1-15 18z"/>`;
 const FIG_BOOK = `<rect class="f-book" x="16" y="80" width="28" height="20" rx="2"/>`;
 /** Folk dancers: a full skirt, shawl and Welsh hat, or waistcoat and breeches. */
 const FIG_FOLK_F =
@@ -69,7 +81,7 @@ const FIG_FOLK_M =
   `<path class="f-shade" d="M30 8a15 18 0 0 1 15 18a15 18 0 0 1-15 18z"/>`;
 
 /** Props, each drawn in its own box and anchored at its bottom centre. */
-const PROPS: Record<string, { w: number; h: number; svg: string }> = {
+const PROPS: Record<string, { w: number; h: number; svg: string; scale?: number }> = {
   mic: { w: 24, h: 118, svg: `<path d="M12 22v92M3 116h18" stroke="#9AA0AC" stroke-width="3" stroke-linecap="round"/><rect x="6" y="2" width="12" height="22" rx="6" fill="#C9CED8"/>` },
   violin: { w: 64, h: 160, svg: `<g transform="rotate(-24 40 56)"><ellipse cx="40" cy="60" rx="9" ry="13" fill="#8A4B1F"/><rect x="38" y="24" width="4" height="30" fill="#3B2412"/></g><path d="M22 74l40-34" stroke="#F5F3EE" stroke-width="2" stroke-linecap="round"/>` },
   trumpet: { w: 64, h: 160, svg: `<path d="M30 44H4" stroke="#E0B64A" stroke-width="6" stroke-linecap="round"/><path d="M6 44L-8 34v20z" fill="#E0B64A"/><rect x="14" y="38" width="12" height="12" rx="3" fill="#B58A3A"/>` },
@@ -78,7 +90,8 @@ const PROPS: Record<string, { w: number; h: number; svg: string }> = {
   piano: { w: 240, h: 130, svg: `<path d="M6 44q60-34 150-30t78 34v26H6z" fill="#0A0C14"/><path d="M6 44q60-34 150-30t78 34" fill="none" stroke="#2A335A" stroke-width="2"/><rect x="6" y="70" width="228" height="12" fill="#F5F3EE"/><path d="M22 82v46M218 82v46M120 82v46" stroke="#0A0C14" stroke-width="8"/>` },
   steps: { w: 86, h: 70, svg: `<path d="M4 70V50h78v20z" fill="#4B2F18"/><path d="M12 50V30h62v20z" fill="#5A3A1E"/><path d="M20 30V10h46v20z" fill="#6B4726"/><path d="M4 50h78M12 30h62M20 10h46" stroke="#B58A3A" stroke-width="2" opacity=".5"/>` },
   sword: { w: 96, h: 110, svg: `<path d="M6 16h50" stroke="#3B2412" stroke-width="9" stroke-linecap="round"/><path d="M56 16h24" stroke="#D9DEE8" stroke-width="5"/><path d="M80 9v14" stroke="#B58A3A" stroke-width="5" stroke-linecap="round"/><path d="M80 16h12" stroke="#B58A3A" stroke-width="6" stroke-linecap="round"/>` },
-  throne: { w: 130, h: 200, svg: `<path d="M22 6q43-12 86 0v110H22z" fill="#5A3A1E"/><path d="M34 20q31-8 62 0v84H34z" fill="#7A1528"/><path d="M10 110h110v34H10z" fill="#6B4726"/><path d="M16 144v54M114 144v54" stroke="#4B2F18" stroke-width="12"/><circle cx="22" cy="6" r="8" fill="#B58A3A"/><circle cx="108" cy="6" r="8" fill="#B58A3A"/>` },
+  // Drawn large, shown at a size where a seated person's head reaches its back.
+  throne: { w: 130, h: 200, scale: .62, svg: `<path d="M22 6q43-12 86 0v110H22z" fill="#5A3A1E"/><path d="M34 20q31-8 62 0v84H34z" fill="#7A1528"/><path d="M10 110h110v34H10z" fill="#6B4726"/><path d="M16 144v54M114 144v54" stroke="#4B2F18" stroke-width="12"/><circle cx="22" cy="6" r="8" fill="#B58A3A"/><circle cx="108" cy="6" r="8" fill="#B58A3A"/>` },
 };
 
 export class StageRend {
@@ -188,7 +201,7 @@ export class StageRend {
       case 'reciter':   this._reciter(anim);         break;
       case 'trio':      this._trio(anim);            break;
       case 'dancer':    this._dancer(n || 1, anim);  break;
-      case 'longways':  this._longways(anim);        break;
+      case 'longways':  this._longways(n || 8, anim); break;
       case 'ceremoni':  this._ceremoni();            break;
       case 'announcer': this._announcer();           break;
       case 'president': this._president();           break;
@@ -338,39 +351,32 @@ export class StageRend {
     this.L.performers.append(p, piano);
   }
 
+  /** One or two dancers: a figure of eight, or a couple that swings and promenades. */
   _dancer(n: number, anim: boolean): void {
-    if (n <= 1) {
-      this.L.performers.appendChild(this._folkFig(128, 132, 0, anim));
-      return;
-    }
-    [88, 128, 168].forEach((x, i) => this.L.performers.appendChild(this._folkFig(x, 118, i + 5, anim)));
-    [70, 99, 128, 157, 186].forEach((x, i) => this.L.performers.appendChild(this._folkFig(x, 138, i, anim)));
+    this._dance(n <= 1 ? 'solo' : 'duo', Math.min(n, 2), anim);
   }
 
-  _longways(anim: boolean): void {
-    const xs = [52, 86, 118, 150, 184], P = 420;
-    const ease = (p: number) => p < .5 ? 2*p*p : 1 - Math.pow(-2*p+2, 2)/2;
-    /** Eased progress of `t` through the window [s, e]. */
-    const seg  = (s: number, e: number, t: number) => ease(Math.max(0, Math.min(1, (t - s) / (e - s))));
-    const CROSS = 11, yA = 118, yB = 142, yMid = 130;
+  /** A folk dance group, as many as the entrant brings: lines, ring, couples turning. */
+  _longways(n: number, anim: boolean): void {
+    this._dance('longways', Math.max(4, Math.min(n, 12)), anim);
+  }
 
-    const couples = xs.map((bx, i) => {
-      const a = this._folkFig(bx, yA, i * 2,     anim);
-      const b = this._folkFig(bx, yB, i * 2 + 1, anim);
-      this.L.performers.append(a, b);
-      return {a, b};
-    });
+  /** Puts `n` folk dancers on stage and walks them through the dance's figures. */
+  _dance(dance: Dance, n: number, anim: boolean): HTMLElement[] {
+    const start = formation(dance, n, 0);
+    const dancers = start.map(([x, y], i) => this._folkFig(x, y, i, false));
+    this.L.performers.append(...dancers);
+    // During the applause they stand in their lines to bow and walk off.
+    if (anim) this._anims.push((_f, state) => { if (state.phase === 'performing') this._stepDance(dancers, dance, state.actT || 0); });
+    return dancers;
+  }
 
-    if (anim) this._anims.push(f => {
-      const t    = (f % P) / P;
-      const adv  = t<.15?0 : t<.38?seg(.15,.38,t) : t<.72?1 : t<.90?1-seg(.72,.90,t) : 0;
-      const cr   = t<.32?0 : t<.55?seg(.32,.55,t) : t<.72?1 : t<.90?1-seg(.72,.90,t) : 0;
-      const pass = Math.sin(cr * Math.PI);
-
-      couples.forEach(({a, b}, i) => {
-        this._place(a, xs[i] + cr * CROSS, yA + adv * (yMid - yA) - pass * 2);
-        this._place(b, xs[i] - cr * CROSS, yB - adv * (yB - yMid) + pass * 2);
-      });
+  /** Where everyone is `t` seconds into the dance, with a little hop on the beat. */
+  _stepDance(dancers: HTMLElement[], dance: Dance, t: number): void {
+    formation(dance, dancers.length, t).forEach(([x, y], i) => {
+      const el = dancers[i] as HTMLElement;
+      this._place(el, x, y);
+      el.style.transform = `translateY(${-Math.abs(Math.sin(t * Math.PI * 2.2 + i * 0.4)) * 5}px)`;
     });
   }
 
@@ -398,9 +404,12 @@ export class StageRend {
     const lectern = this._prop('atril', 178, 143);
     const reader = this._person(178, 139, 3, 1);
     const steps = this._prop('steps', 160, 188);
+    // Whoever climbs the steps is always in front of them.
+    steps.style.zIndex = '1';
     const swordBearers = [this._person(114, 141, 0, 2), this._person(142, 141, 4, 3)];
     const sword = this._prop('sword', 128, 141.5);
     const poet = this._person(150, 190, 2, 4);
+    const seated = this._person(128, 131, 2, 4, FIG_SEATED);
     const escorts = [this._person(150, 190, 5, 1), this._person(150, 190, 1, 2)];
     for (const el of escorts) el.style.scale = '.74';
     const girls = Array.from({ length: 6 }, (_, i) => {
@@ -412,7 +421,7 @@ export class StageRend {
     });
     const giver = this._person(156, 137, 1, 3, FIG_FRONT + `<rect x="6" y="74" width="20" height="16" rx="2" fill="#B3284F"/><path d="M16 74v16M6 82h20" stroke="#FFD34D" stroke-width="2"/>`);
 
-    this.L.performers.append(throne, ...circle, lectern, reader, steps, ...swordBearers, sword, poet, ...escorts, ...girls, giver);
+    this.L.performers.append(throne, ...circle, lectern, reader, steps, ...swordBearers, sword, poet, seated, ...escorts, ...girls, giver);
 
     const show = (el: HTMLElement, on: boolean) => { el.style.opacity = on ? '1' : '0'; };
     const lerp = (a: number, b: number, t: number) => a + (b - a) * Math.max(0, Math.min(1, t));
@@ -438,12 +447,12 @@ export class StageRend {
       show(reader, scene === 'verdict' || scene === 'poem');
       for (const el of [...swordBearers, sword]) show(el, scene === 'sword');
       show(giver, scene === 'gift');
-      girls.forEach((el, i) => {
-        show(el, scene === 'flowers');
-        if (scene !== 'flowers') return;
-        const a = t * 1.1 + (i / girls.length) * Math.PI * 2;
-        this._place(el, 128 + Math.cos(a) * 26, 150 + Math.sin(a) * 5);
-      });
+      for (const el of girls) show(el, scene === 'flowers');
+      if (scene === 'flowers') {
+        this._stepDance(girls, 'flowers', t);
+        // Kneeling at the poet's feet to lay the flowers down.
+        if (t >= FLOWERS_KNEEL) for (const el of girls) el.style.transform = 'translateY(14px)';
+      }
 
       // The circle sways while the hymn is sung.
       circle.forEach((el, i) => {
@@ -451,7 +460,9 @@ export class StageRend {
       });
 
       // The poet: unseen until fetched, then walked to the chair and seated.
-      show(poet, !before);
+      const sitting = !before && p >= 0.9;
+      show(poet, !before && !sitting);
+      show(seated, sitting);
       const [px, py] = along(p);
       this._place(poet, px, py);
       // Standing up among the audience, before the escort arrives.
@@ -527,9 +538,9 @@ export class StageRend {
   }
 
   _prop(type: string, x: number, footY: number): HTMLElement {
-    const { w, h, svg } = PROPS[type] as { w: number; h: number; svg: string };
+    const { w, h, svg, scale = 1 } = PROPS[type] as { w: number; h: number; svg: string; scale?: number };
     const el = this._el('div', `prop prop-${type}`);
-    el.innerHTML = `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" style="left:${-w / 2}px" aria-hidden="true">${svg}</svg>`;
+    el.innerHTML = `<svg viewBox="0 0 ${w} ${h}" width="${w * scale}" height="${h * scale}" style="left:${-w * scale / 2}px" aria-hidden="true">${svg}</svg>`;
     this._place(el, x, footY);
     return el;
   }
