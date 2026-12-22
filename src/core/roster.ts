@@ -140,7 +140,9 @@ export function generateDayPlan(
       }
       // Not every group kind declares a size range; 3-6 is the general default.
       const [lo, hi] = GROUP_SIZES[item.kind as keyof typeof GROUP_SIZES] ?? [3, 6];
-      return { key, displayName: gen.group(item.kind), members: cast.int(lo, hi) };
+      // Drawn even when the competition fixes the size, so the rest of the day stays the same.
+      const drawn = cast.int(lo, hi);
+      return { key, displayName: gen.group(item.kind), members: item.size ?? drawn };
     });
 
     const placements: PlacementResult = item.kind === 'ceremony'

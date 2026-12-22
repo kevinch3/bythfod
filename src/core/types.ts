@@ -34,6 +34,8 @@ export interface ProgramItem {
   author?: string;
   /** Pieces the entrants bring instead of a stock one, as keys of SONGS in render/music.ts. */
   songs?: string[];
+  /** Groups only: how many members every entrant brings, when the competition fixes it. */
+  size?: number;
   /** Ceremonies only: they are pinned to a printed slot and a clock time. */
   ceremony?: string;
   fixedSlot?: number;

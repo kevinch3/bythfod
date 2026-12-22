@@ -220,3 +220,10 @@ test('dressing the ceremonies changes no names or winners', async () => {
     assert.deepEqual(now, before[seed], `seed ${seed}`);
   }
 });
+
+test('a couple\'s dance brings exactly two dancers', () => {
+  for (let seed = 1; seed <= 20; seed++) {
+    const item = flat(generateDayPlan(PROGRAM, seed)).find(i => /una pareja/.test(i.program.label));
+    for (const e of item.entrants) assert.equal(e.members, 2, `seed ${seed}`);
+  }
+});
