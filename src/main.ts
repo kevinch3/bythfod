@@ -4,7 +4,7 @@
 import { CONFIG } from './config.ts';
 import type { DayPlan, ItemPlan } from './core/types.ts';
 import type { Announcement } from './core/announce.ts';
-import type { Rite, Segment } from './core/timeline.ts';
+import type { CeremonyScene, Rite, Segment } from './core/timeline.ts';
 import type { Sandbox } from './api/sandbox.ts';
 import { PROGRAM } from './core/program.ts';
 import { generateDayPlan } from './core/roster.ts';
@@ -15,7 +15,7 @@ import { TemplateFeedbackGenerator, generateWithTimeout } from './core/feedback.
 import { Synth } from './render/synth.ts';
 import { HYMNS } from './render/hymns.ts';
 import { MUSIC, notesUsed, SONGS, SPEECH_LANG } from './render/music.ts';
-import { announcement, mishapLine, offstageResult, prelimLine, riteLine, summonLine, verdictCall } from './core/announce.ts';
+import { announcement, mishapLine, offstageResult, prelimLine, riteLine, sceneLine, summonLine, verdictCall } from './core/announce.ts';
 import { Captions } from './render/captions.ts';
 import { StageRend } from './render/stage.ts';
 import { JuryRend, judgeFor } from './render/jury.ts';
@@ -76,8 +76,15 @@ function interpret(effects: E.Effect[]): void {
       case 'bulletin': handleBulletin(fx.offstageIdx); break;
       case 'rite': handleRite(fx.rite, fx.honourIdx); break;
       case 'summon': {
-        const pseudonym = itemsByOrdinal[fx.itemOrdinal]?.entrants[0]?.pseudonym;
-        if (pseudonym) hostSays(summonLine(pseudonym, fx.call));
+        // The main prize is called by pseudonym; any other winner, once by name.
+        const winner = itemsByOrdinal[fx.itemOrdinal]?.entrants[0];
+        if (winner) hostSays(summonLine(winner.pseudonym ?? winner.displayName, fx.call, !winner.pseudonym));
+        break;
+      }
+      case 'scene': {
+        const item = itemsByOrdinal[fx.itemOrdinal];
+        const line = item && sceneLine(fx.scene, item);
+        if (line) hostSays(line);
         break;
       }
       case 'prelim': handleAnnounce(fx.itemOrdinal, prelimLine); break;
@@ -300,10 +307,22 @@ function updateRite(): void {
   $('lt-info').textContent = info;
 }
 
+/** What the strip under the stage says during each ceremony scene. */
+const SCENE_SUBS: Record<CeremonyScene, string> = {
+  court: 'Gorsedd: entra el círculo bárdico',
+  sword: 'Seremoni y cleddyf, la ceremonia de la espada',
+  verdict: 'Beirniadaeth: el jurado lee su veredicto',
+  escort: 'La osgordd va a buscar a quien ganó',
+  poem: 'Se lee el poema ganador',
+  song: 'Cân y cadeirio, canción de homenaje',
+  flowers: 'Dawns y blodau, la danza de las flores',
+  gift: 'Rhodd, un recuerdo para quien ganó',
+};
+
 let prevSegKey = '';
 function updateSubtitles(pos: ReturnType<typeof E.positionState>, item: ItemPlan): void {
   const seg = engine.segments[engine.cursor];
-  const key = `${pos.itemOrdinal}:${pos.segKind}:${seg?.entrantIdx ?? seg?.call ?? '-'}`;
+  const key = `${pos.itemOrdinal}:${pos.segKind}:${seg?.entrantIdx ?? seg?.call ?? seg?.scene ?? '-'}`;
   if (key === prevSegKey) return;
   prevSegKey = key;
   juryRend.setJudge(judgeFor(item.program.kind));
@@ -324,8 +343,7 @@ function updateSubtitles(pos: ReturnType<typeof E.positionState>, item: ItemPlan
     prelim: 'Rhagbrawf, resultado de la preliminar',
     mishap: 'Un pequeño imprevisto',
     summon: 'Se busca a quien ganó, en algún lugar de la sala',
-    rise: 'Ya sabemos quién es',
-    ceremony: 'Seremoni fawr yr Eisteddfod',
+    scene: () => SCENE_SUBS[engine.segments[engine.cursor]?.scene ?? 'court'],
   };
   const sub = pos.segKind == null ? undefined : SUBS[pos.segKind];
   hud.setSub(typeof sub === 'function' ? sub() : sub ?? '');
@@ -339,26 +357,37 @@ function updateLowerThird(
   item: ItemPlan,
   seg: Segment | undefined,
 ): void {
-  const show = ['perform', 'ceremony', 'summon', 'rise', 'prelim', 'mishap', 'bulletin', 'recall', 'adjudicate'].includes(pos.segKind ?? '');
+  const show = ['perform', 'scene', 'summon', 'prelim', 'mishap', 'bulletin', 'recall', 'adjudicate'].includes(pos.segKind ?? '');
   $lt.hidden = !show;
   if (!show) return;
 
-  if (pos.segKind === 'summon' || pos.segKind === 'rise') {
+  if (pos.segKind === 'summon') {
     const poet = item.entrants[0];
-    const found = pos.segKind === 'rise';
-    $('lt-tag').textContent = found ? 'Bardd' : 'Llamado';
-    $('lt-name').textContent = found ? poet?.displayName ?? '' : `«${poet?.pseudonym}»`;
-    $('lt-info').textContent = found
-      ? `Ganó con el seudónimo «${poet?.pseudonym}»`
-      : `${['Primer', 'Segundo', 'Tercer'][(seg?.call ?? 1) - 1]} llamado`;
+    $('lt-tag').textContent = 'Llamado';
+    $('lt-name').textContent = poet?.pseudonym ? `«${poet.pseudonym}»` : poet?.displayName ?? '';
+    $('lt-info').textContent = poet?.pseudonym
+      ? `${['Primer', 'Segundo', 'Tercer'][(seg?.call ?? 1) - 1]} llamado`
+      : item.program.label;
     return;
   }
 
-  if (pos.segKind === 'ceremony') {
+  if (pos.segKind === 'scene') {
     const poet = item.entrants[0];
-    $('lt-tag').textContent = 'Seremoni';
-    $('lt-name').textContent = poet?.displayName ?? '';
-    $('lt-info').textContent = item.program.label;
+    const hymn = HYMNS[seg?.music ?? ''];
+    const scene = seg?.scene ?? 'court';
+    const [tag, name, info] = ({
+      court: ['Gorsedd', item.program.label, 'Entra el círculo bárdico'],
+      sword: ['Cleddyf', '¿Hay paz?', 'La espada nunca se desenvaina del todo'],
+      verdict: ['Beirniadaeth', 'Veredicto del jurado', item.program.piece ?? ''],
+      escort: ['Bardd', poet?.displayName ?? '', `De ${poet?.hometown ?? ''}${poet?.pseudonym ? `. Ganó con el seudónimo «${poet.pseudonym}»` : ''}`],
+      poem: ['Cerdd', item.verses?.[0] ?? '', `Poema de ${poet?.displayName ?? ''}`],
+      song: ['Teyrnged', hymn?.title ?? '', `Himno galés. ${hymn?.author ?? ''}`],
+      flowers: ['Dawns y Blodau', 'Danza de las flores', `En honor de ${poet?.displayName ?? ''}`],
+      gift: ['Rhodd', poet?.displayName ?? '', 'Recibe un recuerdo de la comisión'],
+    } satisfies Record<CeremonyScene, [string, string, string]>)[scene];
+    $('lt-tag').textContent = tag;
+    $('lt-name').textContent = name;
+    $('lt-info').textContent = info;
     return;
   }
 
