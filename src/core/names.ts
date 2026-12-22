@@ -18,7 +18,7 @@ const SURNAMES = [
 ];
 
 // Lugares FICTICIOS con sabor galés-patagónico (ningún pueblo real).
-const PLACES = [
+export const PLACES = [
   'Porth Awel', 'Bryn Heulog', 'Cwm Hedd', 'Dyffryn Aur', 'Traeth y Sêr',
   'Nant Enfys', 'Pant y Môr', 'Glyn Ebrill', 'Puerto Amancay', 'Valle Alazán',
   'Bahía Zorzal', 'Alto Coirón',
